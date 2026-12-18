@@ -434,4 +434,10 @@
     <string name="subscription_overlap">存在同名換服或身分不明的節點，無法比對的節點將不繼承本機覆寫。</string>
     <string name="subscription_review">本次更新需要手動確認，已保留原有訂閱。</string>
     <string name="subscription_reconnect">所選節點將發生變更，更新後請重新連線。</string>
+    <string name="diagnostic_preview">預覽診斷摘要</string>
+    <string name="diagnostic_note">根據最近 50 KB 本機日誌統計錯誤類別。僅分享下方文字。</string>
+    <string name="diagnostic_certificate">憑證驗證失敗，請檢查系統時間與伺服器憑證。</string>
+    <string name="diagnostic_tls">TLS 交握失敗，請檢查 TLS 設定與伺服器名稱。</string>
+    <string name="diagnostic_auth">驗證失敗，請檢查節點憑證。</string>
+    <string name="diagnostic_dns">DNS 解析失敗，請檢查網域名稱與 DNS 設定。</string>
 </resources>

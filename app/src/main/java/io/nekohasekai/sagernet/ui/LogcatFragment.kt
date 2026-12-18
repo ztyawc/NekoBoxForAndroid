@@ -103,10 +103,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
             }
 
             R.id.action_send_logcat -> {
-                val context = requireContext()
-                runOnDefaultDispatcher {
-                    SendLog.sendLog(context, "NB4A")
-                }
+                SendLog.preview(requireActivity() as MainActivity)
             }
 
             R.id.action_refresh -> {

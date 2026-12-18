@@ -600,4 +600,10 @@
     <string name="subscription_overlap">Some node names or identities conflict. Unmatched nodes will not inherit local overrides.</string>
     <string name="subscription_review">This update needs manual review. The existing subscription is unchanged.</string>
     <string name="subscription_reconnect">The selected node will change. Reconnect to apply changes.</string>
+    <string name="diagnostic_preview">Preview diagnostic summary</string>
+    <string name="diagnostic_note">The summary counts error patterns in the last 50 KB of local logs. Only the text below will be shared.</string>
+    <string name="diagnostic_certificate">Certificate verification failed. Check the system clock and server certificate.</string>
+    <string name="diagnostic_tls">TLS handshake failed. Check TLS settings and server name.</string>
+    <string name="diagnostic_auth">Authentication failed. Check the node credentials.</string>
+    <string name="diagnostic_dns">DNS lookup failed. Check the hostname and DNS settings.</string>
 </resources>

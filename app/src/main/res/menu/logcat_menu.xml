@@ -9,7 +9,7 @@
     <item
         android:id="@+id/action_send_logcat"
         android:icon="@drawable/baseline_send_24"
-        android:title="@string/logcat"
+        android:title="@string/diagnostic_preview"
         app:showAsAction="ifRoom" />
     <item
         android:id="@+id/action_clear_logcat"

@@ -9,12 +9,8 @@ class BlankActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // process crash log
-        intent?.getStringExtra("sendLog")?.apply {
-            SendLog.sendLog(this@BlankActivity, this)
-        }
-
-        finish()
+        if (intent.getBooleanExtra("sendLog", false)) SendLog.preview(this, crash = true)
+        else finish()
     }
 
 }

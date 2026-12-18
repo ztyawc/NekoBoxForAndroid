@@ -520,4 +520,10 @@
     <string name="subscription_overlap">存在同名换服或身份不明的节点，无法匹配的节点将不继承本地覆写。</string>
     <string name="subscription_review">本次更新需要手动确认，已保留原有订阅。</string>
     <string name="subscription_reconnect">所选节点将发生变更，更新后请重新连接。</string>
+    <string name="diagnostic_preview">预览诊断摘要</string>
+    <string name="diagnostic_note">根据最近 50 KB 本地日志统计错误类别。仅分享下方文字。</string>
+    <string name="diagnostic_certificate">证书验证失败，请检查系统时间和服务器证书。</string>
+    <string name="diagnostic_tls">TLS 握手失败，请检查 TLS 设置和服务器名称。</string>
+    <string name="diagnostic_auth">认证失败，请检查节点凭据。</string>
+    <string name="diagnostic_dns">DNS 解析失败，请检查域名和 DNS 设置。</string>
 </resources>

@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_NEKO
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.utils.ConnectionIssue
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import moe.matsuri.nb4a.proxy.config.ConfigBean
 
@@ -51,18 +52,16 @@ object Protocols {
     // Test
 
     fun genFriendlyMsg(msg: String): String {
-        val msgL = msg.lowercase()
-        return when {
-            msgL.contains("timeout") || msgL.contains("deadline") -> {
-                app.getString(R.string.connection_test_timeout)
-            }
-
-            msgL.contains("refused") || msgL.contains("closed pipe") -> {
-                app.getString(R.string.connection_test_refused)
-            }
-
-            else -> msg
+        val label = when (ConnectionIssue.classify(msg)) {
+            ConnectionIssue.DNS -> R.string.diagnostic_dns
+            ConnectionIssue.CERTIFICATE -> R.string.diagnostic_certificate
+            ConnectionIssue.TLS -> R.string.diagnostic_tls
+            ConnectionIssue.TIMEOUT -> R.string.connection_test_timeout
+            ConnectionIssue.REFUSED -> R.string.connection_test_refused
+            ConnectionIssue.OFFLINE -> R.string.connection_test_unreachable
+            ConnectionIssue.AUTHENTICATION -> R.string.diagnostic_auth
+            ConnectionIssue.OTHER -> return msg
         }
+        return app.getString(label)
     }
-
 }

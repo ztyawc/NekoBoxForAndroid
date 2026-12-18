@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Network
 import android.os.*
 import android.widget.Toast
 import io.nekohasekai.sagernet.Action
@@ -45,6 +46,24 @@ class BaseService {
         var state = State.Stopped
         var proxy: ProxyInstance? = null
         var notification: ServiceNotification? = null
+        private var recovery: Job? = null
+
+        fun cancelRecovery() {
+            recovery?.cancel()
+            recovery = null
+        }
+
+        fun scheduleRecovery() {
+            cancelRecovery()
+            val session = proxy ?: return
+            recovery = runOnMainDispatcher {
+                // Coalesce wake and network changes. Never start a stopped or revoked VPN.
+                delay(900)
+                if (state == State.Connected && proxy === session && SagerNet.underlyingNetwork != null) {
+                    Libcore.resetAllConnections(true)
+                }
+            }
+        }
 
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
@@ -58,7 +77,7 @@ class BaseService {
                         } else {
                             proxy?.box?.wake()
                             if (DataStore.wakeResetConnections) {
-                                Libcore.resetAllConnections(true)
+                                scheduleRecovery()
                             }
                         }
                     }
@@ -227,9 +246,6 @@ class BaseService {
                 release()
                 wakeLock = null
             }
-            runOnDefaultDispatcher {
-                DefaultNetworkListener.stop(this)
-            }
         }
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
@@ -242,9 +258,12 @@ class BaseService {
             this as Service
 
             data.changeState(State.Stopping)
+            data.cancelRecovery()
 
             runOnMainDispatcher {
                 data.connectingJob?.cancelAndJoin() // ensure stop connecting first
+                DefaultNetworkListener.stop(this@Interface)
+                SagerNet.underlyingNetwork = null
                 // we use a coroutineScope here to allow clean-up in parallel
                 coroutineScope {
                     killProcesses()
@@ -270,24 +289,17 @@ class BaseService {
         }
 
         // networks
-        var upstreamInterfaceName: String?
-
         suspend fun preInit() {
-            DefaultNetworkListener.start(this) {
-                SagerNet.connectivity.getLinkProperties(it)?.also { link ->
-                    SagerNet.underlyingNetwork = it
+            val changes = UpstreamChanges<Network>()
+            val session = data.proxy ?: return
+            DefaultNetworkListener.start(this) { network ->
+                runOnMainDispatcher {
+                    if (!data.state.started || data.proxy !== session) return@runOnMainDispatcher
+                    val recover = changes.onNetwork(network)
+                    SagerNet.underlyingNetwork = network
                     DataStore.vpnService?.updateUnderlyingNetwork()
-                    //
-                    val oldName = upstreamInterfaceName
-                    if (oldName != link.interfaceName) {
-                        upstreamInterfaceName = link.interfaceName
-                    }
-                    if (oldName != null && upstreamInterfaceName != null && oldName != upstreamInterfaceName) {
-                        Logs.d("Network changed: $oldName -> $upstreamInterfaceName")
-                        if (DataStore.networkChangeResetConnections) {
-                            Libcore.resetAllConnections(true)
-                        }
-                    }
+                    if (network == null) data.cancelRecovery()
+                    else if (recover && DataStore.networkChangeResetConnections) data.scheduleRecovery()
                 }
             }
         }
@@ -356,7 +368,7 @@ class BaseService {
             }
 
             data.changeState(State.Connecting)
-            runOnMainDispatcher {
+            data.connectingJob = runOnMainDispatcher {
                 try {
                     data.notification = createNotification(ServiceNotification.genTitle(profile))
 
@@ -367,7 +379,7 @@ class BaseService {
 
                     proxy.processes = GuardedProcessPool {
                         Logs.w(it)
-                        stopRunner(false, it.readableMessage)
+                        stopRunner(false, Protocols.genFriendlyMsg(it.readableMessage))
                     }
 
                     startProcesses()
@@ -390,7 +402,7 @@ class BaseService {
                         Logs.w(exc)
                     }
                     stopRunner(
-                        false, "${getString(R.string.service_failed)}: ${exc.readableMessage}"
+                        false, "${getString(R.string.service_failed)}: ${Protocols.genFriendlyMsg(exc.readableMessage)}"
                     )
                 } finally {
                     data.connectingJob = null

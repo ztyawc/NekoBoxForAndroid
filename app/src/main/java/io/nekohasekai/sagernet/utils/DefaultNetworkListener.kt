@@ -150,5 +150,13 @@ object DefaultNetworkListener {
         }
     }
 
-    private fun unregister() = SagerNet.connectivity.unregisterNetworkCallback(Callback)
+    private fun unregister() {
+        if (!fallback) {
+            try {
+                SagerNet.connectivity.unregisterNetworkCallback(Callback)
+            } catch (_: IllegalArgumentException) {
+                // The system has already unregistered this callback.
+            }
+        }
+    }
 }
