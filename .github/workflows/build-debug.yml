@@ -56,7 +56,8 @@ jobs:
 
       - name: Prepare Android SDK and NDK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
           test -f "$ndk/source.properties"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
