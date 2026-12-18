@@ -38,6 +38,7 @@ fun Project.requireLocalProperties(): Properties {
 }
 
 fun Project.setupCommon() {
+    val devApk = providers.gradleProperty("nb4a.devApk").orNull == "true"
     android.apply {
         buildToolsVersion = "37.0.0"
         compileSdk = 37
@@ -51,7 +52,7 @@ fun Project.setupCommon() {
                 isShrinkResources = isMinifyEnabled
             }
             getByName("debug") {
-                applicationIdSuffix = ".debug"
+                applicationIdSuffix = if (devApk) ".dev" else ".debug"
                 isDebuggable = true
                 isJniDebuggable = true
             }

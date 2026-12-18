@@ -122,8 +122,29 @@ jobs:
           path: android/app/libs/libcore.aar
           key: ${{ steps.native.outputs.cache-primary-key }}
 
-      - name: Assemble debug APKs with the default Android debug key
-        run: ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
+      - name: Test on the JVM and assemble debug APKs
+        run: |
+          if [[ "$PLATFORM" == 37.* ]]; then
+            ./gradlew --no-daemon --stacktrace -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssDebug
+          else
+            ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
+          fi
+
+      - name: Sign development APKs separately from Gradle and release signing
+        if: ${{ !inputs.baseline }}
+        env:
+          DEV_KEY: ${{ secrets.NB4A_DEBUG_KEYSTORE_B64 }}
+        run: |
+          test -n "$DEV_KEY"
+          key=$(mktemp "$RUNNER_TEMP/dev.XXXXXXXX")
+          trap 'unlink "$key"' EXIT
+          printf '%s' "$DEV_KEY" | base64 --decode > "$key"
+          unset DEV_KEY
+          for apk in app/build/outputs/apk/oss/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+              --ks "$key" --ks-type PKCS12 --ks-pass pass:android --ks-key-alias androiddebugkey \
+              --v4-signing-enabled false "$apk"
+          done
 
       - name: Check debug identity, signature, native libraries and assets
         id: verify
@@ -131,6 +152,11 @@ jobs:
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
           package=$(sed -n 's/^PACKAGE_NAME=//p' nb4a.properties)
           [[ "$package" =~ ^[a-zA-Z0-9_.]+$ ]]
+          if [[ "$PLATFORM" == 37.* ]]; then
+            package="$package.dev"
+          else
+            package="$package.debug"
+          fi
           commit=$(git rev-parse HEAD)
           echo "artifact=NekoBox-debug-${commit:0:7}" >> "$GITHUB_OUTPUT"
           mkdir -p dist
@@ -139,9 +165,12 @@ jobs:
             files=(app/build/outputs/apk/oss/debug/*-"$abi"-*.apk)
             test "${#files[@]}" -eq 1
             apk=${files[0]}
-            "$tools/apksigner" verify --print-certs "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
+            if [[ "$PLATFORM" == 37.* ]]; then
+              grep -F 'certificate SHA-256 digest: 583b7af36b86d6b84eeee967f1e4499cf65c78e795b96e891b0a0d4164645625' "$RUNNER_TEMP/certs"
+            fi
             "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
-            grep -F "package: name='$package.debug'" "$RUNNER_TEMP/badging"
+            grep -F "package: name='$package'" "$RUNNER_TEMP/badging"
             grep -F "targetSdkVersion:'${PLATFORM%%.*}'" "$RUNNER_TEMP/badging"
             grep -F "sdkVersion:'21'" "$RUNNER_TEMP/badging"
             grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
@@ -168,7 +197,7 @@ jobs:
           sha256sum *.apk > SHA256SUMS
           {
             echo "Android source \`$commit\`"
-            echo "Debug package \`$package.debug\`"
+            echo "Debug package \`$package\`"
             echo '~~~'
             cat SHA256SUMS
             echo '~~~'
