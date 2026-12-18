@@ -43,6 +43,10 @@
     <string name="port_proxy">代理端口</string>
     <string name="port_http">HTTP 代理端口</string>
     <string name="port_local_dns">本地 DNS 端口</string>
+    <string name="local_network_permission">局域网访问权限</string>
+    <string name="local_network_explanation">连接局域网服务器或向其他设备共享代理前，点按此处授权。</string>
+    <string name="local_network_granted">已授权，点按可在系统设置中管理权限。</string>
+    <string name="local_network_denied">未授权访问局域网，本地代理仅限本机使用。</string>
     <string name="allow_access">允许来自局域网的连接</string>
     <string name="allow_access_sum">将入站绑定至 0.0.0.0</string>
     <string name="cag_dns">DNS 设置</string>

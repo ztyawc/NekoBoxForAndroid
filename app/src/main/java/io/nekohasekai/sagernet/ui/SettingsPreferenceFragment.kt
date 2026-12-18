@@ -1,11 +1,15 @@
 package io.nekohasekai.sagernet.ui
 
+import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.preference.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -24,6 +28,37 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     private lateinit var globalCustomConfig: EditConfigPreference
 
+    private var lastLocalNetworkGrant: Boolean? = null
+    private val requestLocalNetwork = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            snackbar(R.string.local_network_denied)
+                .setAction(R.string.settings) { openAppSettings() }
+                .show()
+        }
+        refreshLocalNetworkAccess()
+    }
+
+    private fun openAppSettings() {
+        val uri = Uri.fromParts("package", requireContext().packageName, null)
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+    }
+
+    private fun refreshLocalNetworkAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return
+        val granted = requireContext().canAccessLocalNetwork()
+        findPreference<Preference>(Key.LOCAL_NETWORK_PERMISSION)?.setSummary(
+            if (granted) R.string.local_network_granted else R.string.local_network_explanation
+        )
+        findPreference<SwitchPreference>(Key.ALLOW_ACCESS)?.apply {
+            // A restored sharing preference must remain possible to turn off after revocation.
+            isEnabled = granted || isChecked
+            setSummary(if (granted) R.string.allow_access_sum else R.string.local_network_denied)
+        }
+        if (lastLocalNetworkGrant != null && lastLocalNetworkGrant != granted) needReload()
+        lastLocalNetworkGrant = granted
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -63,7 +98,21 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         }
         val mixedPort = findPreference<EditTextPreference>(Key.MIXED_PORT)!!
         val serviceMode = findPreference<Preference>(Key.SERVICE_MODE)!!
-        val allowAccess = findPreference<Preference>(Key.ALLOW_ACCESS)!!
+        val allowAccess = findPreference<SwitchPreference>(Key.ALLOW_ACCESS)!!
+        val localNetwork = findPreference<Preference>(Key.LOCAL_NETWORK_PERMISSION)!!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            localNetwork.setOnPreferenceClickListener {
+                if (requireContext().canAccessLocalNetwork()) {
+                    openAppSettings()
+                } else {
+                    requestLocalNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                }
+                true
+            }
+            refreshLocalNetworkAccess()
+        } else {
+            localNetwork.remove()
+        }
         val appendHttpProxy = findPreference<SwitchPreference>(Key.APPEND_HTTP_PROXY)!!
 
         val showDirectSpeed = findPreference<SwitchPreference>(Key.SHOW_DIRECT_SPEED)!!
@@ -162,7 +211,13 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         enableDnsRouting.onPreferenceChangeListener = reloadListener
 
         ipv6Mode.onPreferenceChangeListener = reloadListener
-        allowAccess.onPreferenceChangeListener = reloadListener
+        allowAccess.setOnPreferenceChangeListener { _, enabled ->
+            val granted = requireContext().canAccessLocalNetwork()
+            if (enabled == true && !granted) return@setOnPreferenceChangeListener false
+            allowAccess.isEnabled = granted
+            needReload()
+            true
+        }
 
         resolveDestination.onPreferenceChangeListener = reloadListener
         tunImplementation.onPreferenceChangeListener = reloadListener
@@ -172,6 +227,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
     override fun onResume() {
         super.onResume()
+        refreshLocalNetworkAccess()
 
         if (::isProxyApps.isInitialized) {
             isProxyApps.isChecked = DataStore.proxyApps

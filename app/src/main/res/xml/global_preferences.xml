@@ -199,6 +199,11 @@
             app:key="appendHttpProxy"
             app:summary="@string/append_http_proxy_sum"
             app:title="@string/append_http_proxy" />
+        <Preference
+            app:icon="@drawable/ic_baseline_nat_24"
+            app:key="localNetworkPermission"
+            app:persistent="false"
+            app:title="@string/local_network_permission" />
         <SwitchPreference
             app:icon="@drawable/ic_baseline_nat_24"
             app:key="allowAccess"

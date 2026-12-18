@@ -2,6 +2,7 @@
 
 package io.nekohasekai.sagernet.ktx
 
+import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
@@ -10,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Build
 import android.system.Os
@@ -195,6 +197,11 @@ fun RecyclerView.scrollTo(index: Int, force: Boolean = false) {
 }
 
 val app get() = SagerNet.application
+
+fun Context.canAccessLocalNetwork(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+        PackageManager.PERMISSION_GRANTED
 
 val shortAnimTime by lazy {
     app.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()

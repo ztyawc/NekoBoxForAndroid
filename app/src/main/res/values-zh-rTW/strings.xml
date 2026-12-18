@@ -42,6 +42,10 @@
     <string name="port_proxy">代理連接埠</string>
     <string name="port_http">HTTP 代理連接埠</string>
     <string name="port_local_dns">本地 DNS 連接埠</string>
+    <string name="local_network_permission">區域網路存取權限</string>
+    <string name="local_network_explanation">連線至區域網路伺服器或向其他裝置分享代理前，請輕觸此處授權。</string>
+    <string name="local_network_granted">已授權，輕觸可在系統設定中管理權限。</string>
+    <string name="local_network_denied">尚未授權存取區域網路，本機代理僅供此裝置使用。</string>
     <string name="allow_access">允許來自區域網路的連線</string>
     <string name="allow_access_sum">繫結傳入伺服器至 0.0.0.0</string>
     <string name="cag_dns">DNS 設定</string>

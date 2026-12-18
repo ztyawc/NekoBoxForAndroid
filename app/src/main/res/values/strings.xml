@@ -56,6 +56,10 @@
     <string name="port_http">HTTP Proxy Port</string>
     <string name="port_transproxy">Transproxy Port</string>
     <string name="cag_route">Route Settings</string>
+    <string name="local_network_permission">Local network access</string>
+    <string name="local_network_explanation">Tap to allow connections to local servers or use proxy sharing on this network.</string>
+    <string name="local_network_granted">Allowed. Tap to manage permissions in system settings.</string>
+    <string name="local_network_denied">Local network access is off. Only this device can use the local proxy.</string>
     <string name="allow_access">Allow Connections from the LAN</string>
     <string name="allow_access_sum">Bind inbound servers to 0.0.0.0</string>
     <string name="inbound_settings">Inbound Settings</string>

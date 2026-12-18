@@ -143,7 +143,11 @@ jobs:
             "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
             grep -F "package: name='$package.debug'" "$RUNNER_TEMP/badging"
             grep -F "targetSdkVersion:'${PLATFORM%%.*}'" "$RUNNER_TEMP/badging"
+            grep -F "sdkVersion:'21'" "$RUNNER_TEMP/badging"
             grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
+            if [[ "$PLATFORM" == 37.* ]]; then
+              grep -F "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/badging"
+            fi
             unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz
             if [[ "$PLATFORM" == 37.* && "$abi" == *64* ]]; then
               "$tools/zipalign" -c -P 16 4 "$apk"
