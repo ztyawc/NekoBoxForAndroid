@@ -35,6 +35,8 @@ android {
 
 ksp {
     arg("room.incremental", "true")
+    // Keep the existing Java DAO implementations while moving to KSP2.
+    arg("room.generateKotlin", "false")
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
@@ -78,9 +80,10 @@ dependencies {
         exclude(group = "androidx.appcompat")
     }
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
+    val roomVersion = "2.7.2"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    ksp("androidx.room:room-compiler:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
     implementation("com.github.MatrixDev.Roomigrant:RoomigrantLib:0.3.4")
     ksp("com.github.MatrixDev.Roomigrant:RoomigrantCompiler:0.3.4")
 
