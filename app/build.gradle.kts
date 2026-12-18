@@ -3,7 +3,7 @@
 plugins {
     id("com.android.application")
     id("com.google.devtools.ksp")
-    id("kotlin-parcelize")
+    id("org.jetbrains.kotlin.plugin.parcelize")
 }
 
 setupApp()
@@ -44,8 +44,6 @@ dependencies {
 
     implementation(fileTree("libs"))
 
-    // Expose @Parcelize to Room's KSP classpath with AGP's built-in Kotlin.
-    implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime:2.2.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.recyclerview:recyclerview:1.3.0")
