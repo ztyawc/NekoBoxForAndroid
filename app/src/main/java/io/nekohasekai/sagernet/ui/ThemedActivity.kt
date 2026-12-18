@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -47,6 +48,13 @@ abstract class ThemedActivity : AppCompatActivity {
 //            }
                 insets
             }
+        }
+    }
+
+    // Check at the time of navigation, including changes made in a nested editor.
+    protected fun handleEditorBack(hasChanges: () -> Boolean, showConfirmation: () -> Unit) {
+        onBackPressedDispatcher.addCallback(this) {
+            if (hasChanges()) showConfirmation() else finish()
         }
     }
 
