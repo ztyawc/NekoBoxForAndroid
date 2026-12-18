@@ -17,16 +17,7 @@ object GroupManager {
     interface Interface {
         suspend fun confirm(message: String): Boolean
         suspend fun alert(message: String)
-        suspend fun onUpdateSuccess(
-            group: ProxyGroup,
-            changed: Int,
-            added: List<String>,
-            updated: Map<String, String>,
-            deleted: List<String>,
-            duplicate: List<String>,
-            byUser: Boolean
-        )
-
+        suspend fun onUpdateSuccess(group: ProxyGroup, changed: Int)
         suspend fun onUpdateFailure(group: ProxyGroup, message: String)
     }
 
@@ -55,7 +46,10 @@ object GroupManager {
 
     suspend fun clearGroup(groupId: Long) {
         DataStore.selectedProxy = 0L
-        SagerDatabase.proxyDao.deleteAll(groupId)
+        SagerDatabase.instance.runInTransaction {
+            SagerDatabase.snapshots.clear(groupId)
+            SagerDatabase.proxyDao.deleteAll(groupId)
+        }
         iterator { groupUpdated(groupId) }
     }
 
@@ -90,7 +84,10 @@ object GroupManager {
     }
 
     suspend fun updateGroup(group: ProxyGroup) {
-        SagerDatabase.groupDao.updateGroup(group)
+        SagerDatabase.instance.runInTransaction {
+            SagerDatabase.snapshots.clear(group.id)
+            SagerDatabase.groupDao.updateGroup(group)
+        }
         iterator { groupUpdated(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()

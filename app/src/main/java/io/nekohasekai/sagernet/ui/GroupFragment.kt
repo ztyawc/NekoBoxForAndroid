@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
+import io.nekohasekai.sagernet.group.SubscriptionHistory
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.QRCodeDialog
@@ -361,6 +362,25 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     startFilesForResult(exportProfiles, "profiles_${proxyGroup.displayName()}.txt")
                 }
 
+                R.id.action_undo_subscription -> {
+                    val group = selectedGroup
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.subscription_undo)
+                        .setMessage(getString(R.string.subscription_undo_prompt, group.displayName()))
+                        .setPositiveButton(R.string.undo) { _, _ ->
+                            runOnLifecycleDispatcher {
+                                val result = runCatching { SubscriptionHistory.undo(group.id) }
+                                onMainDispatcher {
+                                    if (!isAdded) return@onMainDispatcher
+                                    if (result.isSuccess) snackbar(R.string.subscription_undone).show()
+                                    else snackbar(result.exceptionOrNull()!!.readableMessage).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+
                 R.id.action_clear -> {
                     MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                         .setMessage(R.string.clear_profiles_message)
@@ -406,6 +426,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 if (proxyGroup.type != GroupType.SUBSCRIPTION) {
                     popup.menu.removeItem(R.id.action_share_subscription)
                 }
+                popup.menu.findItem(R.id.action_undo_subscription).isVisible =
+                    proxyGroup.type == GroupType.SUBSCRIPTION && proxyGroup.id !in GroupUpdater.updating &&
+                        SagerDatabase.snapshots.exists(proxyGroup.id)
                 popup.setOnMenuItemClickListener(this)
                 popup.show()
             }

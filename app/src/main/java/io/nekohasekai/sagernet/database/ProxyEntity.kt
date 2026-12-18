@@ -490,6 +490,9 @@ data class ProxyEntity(
         @Query("SELECT id FROM proxy_entities")
         fun allIds(): List<Long>
 
+        @Query("SELECT * FROM proxy_entities WHERE type = ${ProxyEntity.TYPE_CHAIN}")
+        fun chains(): List<ProxyEntity>
+
         @Query("SELECT id FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder")
         fun getIdsByGroup(groupId: Long): List<Long>
 

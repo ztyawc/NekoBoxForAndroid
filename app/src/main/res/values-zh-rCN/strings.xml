@@ -511,4 +511,13 @@
     <string name="backup_count_profiles">%1$d 个分组 · %2$d 个节点</string>
     <string name="backup_confirmed">所选内容已通过检查。导入将覆盖以下数据、停止服务并重启应用。</string>
     <string name="backup_failed_safe">恢复未完成，请检查剩余空间后重试。</string>
+    <string name="subscription_undo">撤销上次订阅更新</string>
+    <string name="subscription_undo_prompt">恢复「%1$s」上次更新前的节点和订阅信息？</string>
+    <string name="subscription_undone">已恢复上次更新前的订阅</string>
+    <string name="subscription_in_use">待删除的节点正在使用、已选中或被规则、分组、代理链引用。请先切换节点或修改引用。</string>
+    <string name="subscription_changed_retry">分组内容已变更，请刷新后重试。</string>
+    <string name="subscription_preview">%1$s\n新增 %2$d 个 · 修改 %3$d 个 · 删除 %4$d 个\n应用这次更新吗？</string>
+    <string name="subscription_overlap">存在同名换服或身份不明的节点，无法匹配的节点将不继承本地覆写。</string>
+    <string name="subscription_review">本次更新需要手动确认，已保留原有订阅。</string>
+    <string name="subscription_reconnect">所选节点将发生变更，更新后请重新连接。</string>
 </resources>

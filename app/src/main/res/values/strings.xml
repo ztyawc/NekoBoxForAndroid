@@ -591,4 +591,13 @@
     <string name="backup_count_profiles">%1$d groups · %2$d profiles</string>
     <string name="backup_confirmed">Checked the selected data. Importing replaces these sections, stops the service and restarts the app.</string>
     <string name="backup_failed_safe">Could not complete the restore. Check free space and try again.</string>
+    <string name="subscription_undo">Undo last subscription update</string>
+    <string name="subscription_undo_prompt">Restore the previous nodes and subscription details for %1$s?</string>
+    <string name="subscription_undone">Subscription restored</string>
+    <string name="subscription_in_use">A node to remove is selected, active or referenced by a rule, group or chain. Change the selection or references first.</string>
+    <string name="subscription_changed_retry">The group has changed. Reload it before trying again.</string>
+    <string name="subscription_preview">%1$s\nAdd %2$d · Change %3$d · Remove %4$d\nApply this update?</string>
+    <string name="subscription_overlap">Some node names or identities conflict. Unmatched nodes will not inherit local overrides.</string>
+    <string name="subscription_review">This update needs manual review. The existing subscription is unchanged.</string>
+    <string name="subscription_reconnect">The selected node will change. Reconnect to apply changes.</string>
 </resources>

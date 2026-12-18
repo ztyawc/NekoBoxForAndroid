@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SubscriptionBean
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
@@ -28,7 +29,7 @@ abstract class GroupUpdater {
         subscription: SubscriptionBean,
         userInterface: GroupManager.Interface?,
         byUser: Boolean
-    )
+    ): Boolean
 
     data class Progress(
         var max: Int
@@ -76,7 +77,7 @@ abstract class GroupUpdater {
                     if (results.isEmpty()) error("empty response")
                     rewriteAddress(profile, results, ipv6First)
                 } catch (e: Exception) {
-                    Logs.d("Lookup ${profile.serverAddress} failed: ${e.readableMessage}", e)
+                    Logs.d("Subscription DNS lookup failed")
                 }
                 if (groupId != null) {
                     progress.progress++
@@ -131,41 +132,31 @@ abstract class GroupUpdater {
         }
 
         suspend fun executeUpdate(proxyGroup: ProxyGroup, byUser: Boolean): Boolean {
-            return coroutineScope {
-                if (!updating.add(proxyGroup.id)) cancel()
-                GroupManager.postReload(proxyGroup.id)
-
-                val subscription = proxyGroup.subscription!!
-                val connected = DataStore.serviceState.connected
-                val userInterface = GroupManager.userInterface
-
-                if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
-                    if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
-                        finishUpdate(proxyGroup)
-                        cancel()
-                        return@coroutineScope true
-                    }
+            val id = proxyGroup.id
+            if (!updating.add(id)) return false
+            val ui = if (byUser) GroupManager.userInterface else null
+            try {
+                GroupManager.postReload(id)
+                // Download into a private copy. A cancelled preview must not mutate the adapter.
+                val group = SagerDatabase.groupDao.getById(id) ?: return false
+                val subscription = group.subscription ?: return false
+                if (!DataStore.serviceState.connected &&
+                    (subscription.link.startsWith("http://") || subscription.updateWhenConnectedOnly)) {
+                    if (!byUser && subscription.updateWhenConnectedOnly) return false
+                    if (byUser && ui?.confirm(app.getString(R.string.update_subscription_warning)) != true) return false
                 }
-
-                try {
-                    RawUpdater.doUpdate(proxyGroup, subscription, userInterface, byUser)
-                    true
-                } catch (e: Throwable) {
-                    Logs.w(e)
-                    userInterface?.onUpdateFailure(proxyGroup, e.readableMessage)
-                    finishUpdate(proxyGroup)
-                    false
-                }
+                return RawUpdater.doUpdate(group, subscription, ui, byUser)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w("Subscription update failed (${e.javaClass.simpleName})")
+                ui?.onUpdateFailure(proxyGroup, e.readableMessage)
+                return false
+            } finally {
+                updating.remove(id)
+                progress.remove(id)
+                withContext(NonCancellable) { GroupManager.postUpdate(id) }
             }
         }
-
-
-        suspend fun finishUpdate(proxyGroup: ProxyGroup) {
-            updating.remove(proxyGroup.id)
-            progress.remove(proxyGroup.id)
-            GroupManager.postUpdate(proxyGroup)
-        }
-
     }
-
 }
