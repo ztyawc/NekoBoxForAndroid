@@ -177,6 +177,7 @@ jobs:
             grep -F "sdkVersion:'21'" "$RUNNER_TEMP/badging"
             grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
             if [[ "$PLATFORM" == 37.* ]]; then
+              grep -F "application-label:'NekoBox Dev'" "$RUNNER_TEMP/badging"
               grep -F "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/badging"
             fi
             unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz

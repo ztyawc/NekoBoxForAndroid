@@ -1,5 +1,6 @@
 """Exercise the exported Room schema and rollback-journal behavior with file-backed SQLite."""
 import json
+import re
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -16,6 +17,20 @@ old = schema("SagerDatabase", 6)
 new = schema("SagerDatabase", 7)
 assert all(new[name] == sql for name, sql in old.items())
 assert new.keys() - old.keys() == {"subscription_snapshots"}
+
+legacy = sqlite3.connect(":memory:")
+for create in schema("SagerDatabase", 1).values():
+    legacy.execute(create)
+legacy.execute("INSERT INTO proxy_groups VALUES (1, 1, 0, 'legacy', 1, NULL, 0)")
+source = Path("app/src/main/java/io/nekohasekai/sagernet/database/SagerDatabase.kt").read_text()
+for sql in re.findall(r'db.execSQL\("(ALTER TABLE [^"]+)"\)', source):
+    legacy.execute(sql)
+assert legacy.execute("SELECT name, isSelector, frontProxy, landingProxy FROM proxy_groups").fetchall() == [
+    ("legacy", 0, -1, -1)
+]
+assert "shadowTLSBean" in {row[1] for row in legacy.execute("PRAGMA table_info(proxy_entities)")}
+legacy.close()
+print("Legacy group migration retained the existing row with sharing options disabled")
 
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder)

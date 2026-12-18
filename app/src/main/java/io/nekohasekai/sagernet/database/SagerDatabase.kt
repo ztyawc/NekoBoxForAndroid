@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.matrix.roomigrant.GenerateRoomMigrations
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
@@ -18,6 +20,7 @@ import kotlinx.coroutines.launch
     entities = [ProxyGroup::class, ProxyEntity::class, RuleEntity::class, SubscriptionSnapshot::class],
     version = 7,
     autoMigrations = [
+        AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
@@ -29,12 +32,23 @@ import kotlinx.coroutines.launch
 abstract class SagerDatabase : RoomDatabase() {
 
     companion object {
+        // The v2 export has non-null columns without SQL defaults, so Room
+        // cannot infer the original values for existing v1 groups.
+        private val migration1To2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE proxy_groups ADD COLUMN isSelector INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE proxy_groups ADD COLUMN frontProxy INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE proxy_groups ADD COLUMN landingProxy INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE proxy_entities ADD COLUMN shadowTLSBean BLOB")
+            }
+        }
+
         @OptIn(DelicateCoroutinesApi::class)
         @Suppress("EXPERIMENTAL_API_USAGE")
         val instance by lazy {
             SagerNet.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
-//                .addMigrations(*SagerDatabase_Migrations.build())
+                .addMigrations(migration1To2)
                 .setJournalMode(JournalMode.TRUNCATE)
                 .allowMainThreadQueries()
                 .enableMultiInstanceInvalidation()
