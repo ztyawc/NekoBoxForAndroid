@@ -503,4 +503,12 @@
     <string name="minimize">最小化</string>
     <string name="app_list_permission_denied">无法读取已安装的应用。\n这通常是由于系统限制了应用的读取权限（例如某些中国厂商系统）。\n请在系统设置中授予权限。</string>
     <string name="open_app_settings">打开系统设置</string>
+    <string name="backup_preview">检查备份</string>
+    <string name="backup_replace">替换选中数据</string>
+    <string name="backup_select_some">请至少选择一项。</string>
+    <string name="backup_invalid_data">所选内容损坏或存在无效引用，未更改现有数据。</string>
+    <string name="backup_count">%1$s · %2$d 条</string>
+    <string name="backup_count_profiles">%1$d 个分组 · %2$d 个节点</string>
+    <string name="backup_confirmed">所选内容已通过检查。导入将覆盖以下数据、停止服务并重启应用。</string>
+    <string name="backup_failed_safe">恢复未完成，请检查剩余空间后重试。</string>
 </resources>

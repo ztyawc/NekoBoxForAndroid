@@ -126,6 +126,14 @@ jobs:
         run: |
           if [[ "$PLATFORM" == 37.* ]]; then
             ./gradlew --no-daemon --stacktrace -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssDebug
+            schema=app/schemas/io.nekohasekai.sagernet.database.SagerDatabase/7.json
+            if ! git ls-files --error-unmatch "$schema" >/dev/null 2>&1; then
+              echo "Room schema export"
+              cat "$schema"
+              echo "End of Room schema"
+            else
+              git diff --exit-code -- app/schemas
+            fi
           else
             ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
           fi

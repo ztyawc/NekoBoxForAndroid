@@ -5,20 +5,23 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import android.os.Parcelable
-import android.provider.OpenableColumns
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import io.nekohasekai.sagernet.backup.BackupRestore
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.SubscriptionUpdater
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.Executable
 import io.nekohasekai.sagernet.database.*
-import io.nekohasekai.sagernet.database.preference.KeyValuePair
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
 import io.nekohasekai.sagernet.databinding.LayoutBackupBinding
 import io.nekohasekai.sagernet.databinding.LayoutImportBinding
@@ -76,12 +79,15 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
 
         binding.actionExport.setOnClickListener {
-            runOnDefaultDispatcher {
-                content = doBackup(
-                    binding.backupConfigurations.isChecked,
-                    binding.backupRules.isChecked,
-                    binding.backupSettings.isChecked
-                )
+            val profiles = binding.backupConfigurations.isChecked
+            val rules = binding.backupRules.isChecked
+            val settings = binding.backupSettings.isChecked
+            if (!profiles && !rules && !settings) {
+                snackbar(R.string.backup_select_some).show()
+                return@setOnClickListener
+            }
+            runOnLifecycleDispatcher {
+                content = doBackup(profiles, rules, settings)
                 onMainDispatcher {
                     startFilesForResult(
                         exportSettings, "nekobox_backup_${Date().toLocaleString()}.json"
@@ -91,12 +97,15 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
 
         binding.actionShare.setOnClickListener {
-            runOnDefaultDispatcher {
-                content = doBackup(
-                    binding.backupConfigurations.isChecked,
-                    binding.backupRules.isChecked,
-                    binding.backupSettings.isChecked
-                )
+            val profiles = binding.backupConfigurations.isChecked
+            val rules = binding.backupRules.isChecked
+            val settings = binding.backupSettings.isChecked
+            if (!profiles && !rules && !settings) {
+                snackbar(R.string.backup_select_some).show()
+                return@setOnClickListener
+            }
+            runOnLifecycleDispatcher {
+                content = doBackup(profiles, rules, settings)
                 app.cacheDir.mkdirs()
                 val cacheFile = File(
                     app.cacheDir, "nekobox_backup_${Date().toLocaleString()}.json"
@@ -126,8 +135,8 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
     fun Parcelable.toBase64Str(): String {
         val parcel = Parcel.obtain()
-        writeToParcel(parcel, 0)
         try {
+            writeToParcel(parcel, 0)
             return Util.b64EncodeUrlSafe(parcel.marshall())
         } finally {
             parcel.recycle()
@@ -144,9 +153,15 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                     }
                 })
 
-                put("groups", JSONArray().apply {
-                    SagerDatabase.groupDao.allGroups().forEach {
-                        put(it.toBase64Str())
+                val groups = SagerDatabase.groupDao.allGroups()
+                put("groups", JSONArray(groups.map { it.toBase64Str() }))
+                // v1 group parcels omit the selector and pre/post proxy IDs.
+                put("groupOptions", JSONObject().apply {
+                    groups.forEach { group ->
+                        put(group.id.toString(), JSONObject()
+                            .put("selector", group.isSelector)
+                            .put("front", group.frontProxy)
+                            .put("landing", group.landingProxy))
                     }
                 })
             }
@@ -168,93 +183,38 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         return out.toStringPretty()
     }
 
-    val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
-        if (file != null) {
-            runOnDefaultDispatcher {
-                startImport(file)
-            }
-        }
+
+    private val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
+        if (file != null && view != null) readBackup(file)
     }
 
-    suspend fun startImport(file: Uri) {
-        val fileName = requireContext().contentResolver.query(file, null, null, null, null)
-            ?.use { cursor ->
-                cursor.moveToFirst()
-                cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME).let(cursor::getString)
+    private fun readBackup(file: Uri) {
+        val resolver = requireContext().contentResolver
+        viewLifecycleOwner.lifecycleScope.launch {
+            val json = try {
+                onIoDispatcher {
+                    requireNotNull(resolver.openInputStream(file)).use(BackupRestore::read)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                snackbar(R.string.invalid_backup_file).show()
+                return@launch
             }
-            ?.takeIf { it.isNotBlank() } ?: file.pathSegments.last()
-            .substringAfterLast('/')
-            .substringAfter(':')
-
-        if (!fileName.endsWith(".json")) {
-            onMainDispatcher {
-                snackbar(getString(R.string.backup_not_file, fileName)).show()
-            }
-            return
-        }
-
-        suspend fun invalid() = onMainDispatcher {
-            onMainDispatcher {
-                snackbar(getString(R.string.invalid_backup_file)).show()
-            }
-        }
-
-        val content = try {
-            JSONObject((requireContext().contentResolver.openInputStream(file) ?: return).use {
-                it.bufferedReader().readText()
-            })
-        } catch (e: Exception) {
-            Logs.w(e)
-            invalid()
-            return
-        }
-        val version = content.optInt("version", 0)
-        if (version < 1 || version > 1) {
-            invalid()
-            return
-        }
-
-        onMainDispatcher {
-            val import = LayoutImportBinding.inflate(layoutInflater)
-            if (!content.has("profiles")) {
-                import.backupConfigurations.isVisible = false
-            }
-            if (!content.has("rules")) {
-                import.backupRules.isVisible = false
-            }
-            if (!content.has("settings")) {
-                import.backupSettings.isVisible = false
-            }
+            val fields = LayoutImportBinding.inflate(layoutInflater)
+            fields.backupConfigurations.isVisible = json.has("profiles")
+            fields.backupRules.isVisible = json.has("rules")
+            fields.backupSettings.isVisible = json.has("settings")
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
-                .setView(import.root)
-                .setPositiveButton(R.string.backup_import) { _, _ ->
-                    SagerNet.stopService()
-
-                    val binding = LayoutProgressBinding.inflate(layoutInflater)
-                    binding.content.text = getString(R.string.backup_importing)
-                    val dialog = AlertDialog.Builder(requireContext())
-                        .setView(binding.root)
-                        .setCancelable(false)
-                        .show()
-                    runOnDefaultDispatcher {
-                        runCatching {
-                            finishImport(
-                                content,
-                                import.backupConfigurations.isChecked,
-                                import.backupRules.isChecked,
-                                import.backupSettings.isChecked
-                            )
-                            triggerFullRestart(requireContext())
-                        }.onFailure {
-                            Logs.w(it)
-                            onMainDispatcher {
-                                alert(it.readableMessage).tryToShow()
-                            }
-                        }
-
-                        onMainDispatcher {
-                            dialog.dismiss()
-                        }
+                .setView(fields.root)
+                .setPositiveButton(R.string.backup_preview) { _, _ ->
+                    val profiles = fields.backupConfigurations.run { isVisible && isChecked }
+                    val rules = fields.backupRules.run { isVisible && isChecked }
+                    val settings = fields.backupSettings.run { isVisible && isChecked }
+                    if (!profiles && !rules && !settings) {
+                        snackbar(R.string.backup_select_some).show()
+                    } else {
+                        preview(json, profiles, rules, settings)
                     }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -262,64 +222,51 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
     }
 
-    fun finishImport(
-        content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
-    ) {
-        if (profile && content.has("profiles")) {
-            val profiles = mutableListOf<ProxyEntity>()
-            val jsonProfiles = content.getJSONArray("profiles")
-            for (i in 0 until jsonProfiles.length()) {
-                val data = Util.b64Decode(jsonProfiles[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                profiles.add(ProxyEntity.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+    private fun preview(json: JSONObject, profiles: Boolean, rules: Boolean, settings: Boolean) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val plan = try {
+                onDefaultDispatcher { BackupRestore.prepare(json, profiles, rules, settings) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                snackbar(R.string.backup_invalid_data).show()
+                return@launch
             }
-            SagerDatabase.proxyDao.reset()
-            SagerDatabase.proxyDao.insert(profiles)
-
-            val groups = mutableListOf<ProxyGroup>()
-            val jsonGroups = content.getJSONArray("groups")
-            for (i in 0 until jsonGroups.length()) {
-                val data = Util.b64Decode(jsonGroups[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                groups.add(ProxyGroup.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.groupDao.reset()
-            SagerDatabase.groupDao.insert(groups)
-        }
-        if (rule && content.has("rules")) {
-            val rules = mutableListOf<RuleEntity>()
-            val jsonRules = content.getJSONArray("rules")
-            for (i in 0 until jsonRules.length()) {
-                val data = Util.b64Decode(jsonRules[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                rules.add(ParcelizeBridge.createRule(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.rulesDao.reset()
-            SagerDatabase.rulesDao.insert(rules)
-        }
-        if (setting && content.has("settings")) {
-            val settings = mutableListOf<KeyValuePair>()
-            val jsonSettings = content.getJSONArray("settings")
-            for (i in 0 until jsonSettings.length()) {
-                val data = Util.b64Decode(jsonSettings[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                settings.add(KeyValuePair.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
-            }
-            PublicDatabase.kvPairDao.reset()
-            PublicDatabase.kvPairDao.insert(settings)
+            val counts = listOfNotNull(
+                plan.profiles?.let { getString(R.string.backup_count_profiles, plan.groups!!.size, it.size) },
+                plan.rules?.let { getString(R.string.backup_count, getString(R.string.backup_rules), it.size) },
+                plan.settings?.let { getString(R.string.backup_count, getString(R.string.backup_settings), it.size) }
+            )
+            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_replace)
+                .setMessage(getString(R.string.backup_confirmed) + "\n\n" + counts.joinToString("\n"))
+                .setPositiveButton(R.string.backup_replace) { _, _ -> restore(plan) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
     }
 
+    private fun restore(plan: BackupRestore) {
+        val context = requireActivity()
+        val binding = LayoutProgressBinding.inflate(layoutInflater)
+        binding.content.text = getString(R.string.backup_importing)
+        val dialog = AlertDialog.Builder(context).setView(binding.root).setCancelable(false).show()
+        // Once confirmed, finish the transaction even if the view is recreated.
+        runOnIoDispatcher {
+            val restored = runCatching {
+                SagerNet.stopService()
+                withTimeout(10_000) {
+                    while (DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping) {
+                        delay(100)
+                    }
+                }
+                plan.commit()
+            }.isSuccess
+            if (restored && plan.profiles != null) runCatching { SubscriptionUpdater.reconfigureUpdater() }
+            onMainDispatcher {
+                if (!context.isDestroyed) dialog.dismiss()
+                if (restored) triggerFullRestart(app)
+                else if (isAdded && view != null) snackbar(R.string.backup_failed_safe).show()
+            }
+        }
+    }
 }

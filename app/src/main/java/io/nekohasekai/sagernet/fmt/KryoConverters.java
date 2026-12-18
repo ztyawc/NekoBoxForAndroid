@@ -34,6 +34,18 @@ import moe.matsuri.nb4a.utils.JavaUtil;
 public class KryoConverters {
 
     private static final byte[] NULL = new byte[0];
+    private static final ThreadLocal<Boolean> strictRead = new ThreadLocal<>();
+
+    // Backup validation must also reject corrupt nested beans. Keep the legacy
+    // reader for existing database rows that predate some optional fields.
+    public static <T extends Serializable> T readBackup(T bean, byte[] bytes) {
+        strictRead.set(true);
+        try {
+            return deserialize(bean, bytes);
+        } finally {
+            strictRead.remove();
+        }
+    }
 
     @TypeConverter
     public static byte[] serialize(Serializable bean) {
@@ -47,6 +59,14 @@ public class KryoConverters {
     }
 
     public static <T extends Serializable> T deserialize(T bean, byte[] bytes) {
+        if (Boolean.TRUE.equals(strictRead.get())) {
+            if (bytes == null || bytes.length == 0) throw new IllegalArgumentException();
+            ByteBufferInput buffer = new ByteBufferInput(bytes);
+            bean.deserializeFromBuffer(buffer);
+            if (buffer.position() != bytes.length) throw new IllegalArgumentException();
+            bean.initializeDefaultValues();
+            return bean;
+        }
         if (bytes == null) return bean;
         ByteArrayInputStream input = new ByteArrayInputStream(bytes);
         ByteBufferInput buffer = KryosKt.byteBuffer(input);

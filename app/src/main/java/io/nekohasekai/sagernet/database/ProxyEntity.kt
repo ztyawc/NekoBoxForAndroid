@@ -152,7 +152,9 @@ data class ProxyEntity(
         ping = input.readInt()
         uuid = input.readString()
         error = input.readString()
-        putByteArray(input.readBytes(input.readVarInt(true)))
+        val beanSize = input.readVarInt(true)
+        if (input.inputStream == null) require(beanSize in 1 until (input.limit() - input.position()))
+        putByteArray(input.readBytes(beanSize))
 
         dirty = input.readBoolean()
     }
@@ -484,6 +486,9 @@ data class ProxyEntity(
 
         @Query("select * from proxy_entities")
         fun getAll(): List<ProxyEntity>
+
+        @Query("SELECT id FROM proxy_entities")
+        fun allIds(): List<Long>
 
         @Query("SELECT id FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder")
         fun getIdsByGroup(groupId: Long): List<Long>

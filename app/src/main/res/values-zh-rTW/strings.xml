@@ -417,4 +417,12 @@
     <string name="backup_summary">如果路由規則不與設定檔一起備份，則自訂出站將丟失。</string>
     <string name="backup_not_file">不是一個備份檔案，預計 .json，但 %s</string>
     <string name="packet_encoding">封包編碼</string>
+    <string name="backup_preview">檢查備份</string>
+    <string name="backup_replace">取代已選資料</string>
+    <string name="backup_select_some">請至少選擇一項。</string>
+    <string name="backup_invalid_data">所選內容損毀或存在無效引用，未變更現有資料。</string>
+    <string name="backup_count">%1$s · %2$d 筆</string>
+    <string name="backup_count_profiles">%1$d 個群組 · %2$d 個節點</string>
+    <string name="backup_confirmed">已檢查所選內容。匯入將覆蓋以下資料、停止服務並重新啟動應用程式。</string>
+    <string name="backup_failed_safe">還原未完成，請檢查剩餘空間後重試。</string>
 </resources>
