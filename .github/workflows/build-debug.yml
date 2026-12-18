@@ -1,0 +1,176 @@
+name: Build debug APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Build the original 1.4.2 source instead of the selected ref
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify OSS debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      artifact: ${{ steps.verify.outputs.artifact }}
+      app_id: ${{ steps.verify.outputs.app_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: android
+    env:
+      NDK_VERSION: 25.0.8775105
+      BUILD_TOOLS: 35.0.1
+      GOTOOLCHAIN: local
+    steps:
+      - name: Check out Android sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.baseline && '5768494d8ae3c74a057bb6d46c0f8dc071b0d821' || github.sha }}
+          path: android
+          persist-credentials: false
+
+      - name: Check out the Matsuri gomobile toolchain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: MatsuriDayo/gomobile
+          ref: 17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f
+          path: gomobile
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.14'
+          cache: false
+
+      - name: Prepare Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -f "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          java -version
+          go version
+
+      - name: Prepare pinned routing databases
+        run: |
+          mkdir -p app/src/main/assets/sing-box
+          cd app/src/main/assets/sing-box
+          fetch_database() {
+            local name=$1 version=$2 digest=$3
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://github.com/SagerNet/sing-$name/releases/download/$version/$name.db" -o "$name.db"
+            echo "$digest  $name.db" | sha256sum --check
+            xz -9 "$name.db"
+            printf '%s' "$version" > "$name.version.txt"
+          }
+          fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
+          fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
+
+      - name: Build libcore from the project's pinned sources
+        run: |
+          buildScript/lib/core/get_source.sh
+          source buildScript/lib/core/get_source_env.sh
+          test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
+          test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          GOPATH=$(go env GOPATH)
+          export GOPATH
+          mkdir -p "$GOPATH/bin"
+          export PATH="$GOPATH/bin:$PATH"
+          export GOBIND=gobind-matsuri
+          (
+            cd ../gomobile
+            go build -o "$GOPATH/bin/gomobile-matsuri" ./cmd/gomobile
+            go build -o "$GOPATH/bin/gobind-matsuri" ./cmd/gobind
+          )
+          (cd libcore && gomobile-matsuri init)
+          buildScript/lib/core/build.sh
+          test -s app/libs/libcore.aar
+
+      - name: Assemble debug APKs with the default Android debug key
+        run: ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
+
+      - name: Check debug identity, signature, native libraries and assets
+        id: verify
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          package=$(sed -n 's/^PACKAGE_NAME=//p' nb4a.properties)
+          [[ "$package" =~ ^[a-zA-Z0-9_.]+$ ]]
+          commit=$(git rev-parse HEAD)
+          echo "app_id=$package.debug" >> "$GITHUB_OUTPUT"
+          echo "artifact=NekoBox-debug-${commit:0:7}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          shopt -s nullglob
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            files=(app/build/outputs/apk/oss/debug/*-"$abi"-*.apk)
+            test "${#files[@]}" -eq 1
+            apk=${files[0]}
+            "$tools/apksigner" verify --print-certs "$apk"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -F "package: name='$package.debug'" "$RUNNER_TEMP/badging"
+            grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
+            unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz
+            cp "$apk" "dist/NekoBox-debug-$abi.apk"
+          done
+          cd dist
+          sha256sum *.apk > SHA256SUMS
+          {
+            echo "Android source \`$commit\`"
+            echo "Debug package \`$package.debug\`"
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified APKs and SHA-256 checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.verify.outputs.artifact }}
+          path: android/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  smoke:
+    name: Install and launch on Android 15
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      APP_ID: ${{ needs.build.outputs.app_id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+
+      - name: Verify downloaded APKs and allow KVM access
+        run: |
+          sha256sum --check SHA256SUMS
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+
+      - name: Start the launcher activity on a clean emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: |
+            adb install NekoBox-debug-x86_64.apk
+            adb shell am start -W -n "$APP_ID/io.nekohasekai.sagernet.ui.MainActivity"
+            sleep 5
+            adb shell pidof "$APP_ID"
+            adb shell dumpsys activity activities | grep -F "$APP_ID/io.nekohasekai.sagernet.ui.MainActivity"
