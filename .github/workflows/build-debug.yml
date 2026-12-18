@@ -55,6 +55,7 @@ jobs:
           cache: false
 
       - name: Prepare Android SDK and NDK
+        id: sdk
         run: |
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
           if [[ ! -f "$ANDROID_HOME/platforms/android-$PLATFORM/android.jar" ||
@@ -67,6 +68,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          # Hash tracked trees without following the optional buildScript/nkmr symlink.
+          echo "sources=$(git rev-parse HEAD:libcore HEAD:buildScript | paste -sd-)" >> "$GITHUB_OUTPUT"
           java -version
           go version
 
@@ -90,7 +93,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: android/app/libs/libcore.aar
-          key: libcore-v1-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ steps.go.outputs.go-version }}-${{ steps.mobile.outputs.commit }}-${{ hashFiles('android/libcore/**', 'android/buildScript/**') }}
+          key: libcore-v1-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ steps.go.outputs.go-version }}-${{ steps.mobile.outputs.commit }}-${{ steps.sdk.outputs.sources }}
 
       - name: Build libcore from the project's pinned sources
         if: steps.native.outputs.cache-hit != 'true'
