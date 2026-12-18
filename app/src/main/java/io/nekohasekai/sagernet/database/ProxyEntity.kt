@@ -481,8 +481,13 @@ data class ProxyEntity(
         }
     }
 
+    data class GroupCount(val groupId: Long, val size: Long)
+
     @androidx.room.Dao
     interface Dao {
+
+        @Query("SELECT groupId, COUNT(*) AS size FROM proxy_entities GROUP BY groupId")
+        fun groupCounts(): List<GroupCount>
 
         @Query("select * from proxy_entities")
         fun getAll(): List<ProxyEntity>
@@ -504,6 +509,12 @@ data class ProxyEntity(
 
         @Query("SELECT COUNT(*) FROM proxy_entities WHERE groupId = :groupId")
         fun countByGroup(groupId: Long): Long
+
+        @Query("UPDATE proxy_entities SET status = :status, ping = :ping, error = :error WHERE id = :id")
+        fun updateTestResult(id: Long, status: Int, ping: Int, error: String?): Int
+
+        @Query("UPDATE proxy_entities SET userOrder = :position WHERE id = :id")
+        fun updateOrder(id: Long, position: Long): Int
 
         @Query("SELECT  MAX(userOrder) + 1 FROM proxy_entities WHERE groupId = :groupId")
         fun nextOrder(groupId: Long): Long?

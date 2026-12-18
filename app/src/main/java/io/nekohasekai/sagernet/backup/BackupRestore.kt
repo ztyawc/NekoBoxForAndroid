@@ -16,7 +16,8 @@ internal class BackupRestore private constructor(
     val profiles: List<ProxyEntity>?,
     val groups: List<ProxyGroup>?,
     val rules: List<RuleEntity>?,
-    val settings: List<KeyValuePair>?
+    val settings: List<KeyValuePair>?,
+    private val favorites: List<Long>
 ) {
     class TooLarge : IllegalArgumentException()
 
@@ -109,11 +110,23 @@ internal class BackupRestore private constructor(
             val preferences = if (settings) json.decode("settings") {
                 KeyValuePair.CREATOR.createFromParcel(it)
             } else null
-            return BackupRestore(nodes, groups, routes, preferences).apply {
+            val favorites = if (nodes != null && json.has("favorites")) {
+                val list = json.getJSONArray("favorites")
+                require(list.length() <= nodes.size)
+                List(list.length()) { i ->
+                    when (val value = list.get(i)) {
+                        is Int -> value.toLong()
+                        is Long -> value
+                        else -> error("Invalid favorite")
+                    }
+                }
+            } else emptyList()
+            return BackupRestore(nodes, groups, routes, preferences, favorites).apply {
                 preferences?.let { rows ->
                     require(rows.map { it.key }.toSet().size == rows.size)
                     rows.forEach {
                         require(it.key.isNotBlank())
+                        require(it.key != ProfileMarks.RECENT && it.key != ProfileMarks.FAVORITES)
                         RestoreChecks.checkSetting(it.valueType, it.value)
                     }
                 }
@@ -128,6 +141,7 @@ internal class BackupRestore private constructor(
         val ids = if (profiles != null) RestoreChecks.uniqueIds(profiles.map { it.id })
             else SagerDatabase.proxyDao.allIds().toSet()
         if (groups != null) {
+            require(ids.containsAll(RestoreChecks.uniqueIds(favorites)))
             val groupIds = RestoreChecks.uniqueIds(groups.map { it.id })
             require(groups.any { it.type == GroupType.BASIC })
             require(profiles!!.all { it.groupId in groupIds })
@@ -146,8 +160,10 @@ internal class BackupRestore private constructor(
     fun commit() {
         if (profiles == null && rules == null) {
             PublicDatabase.instance.runInTransaction {
+                val marks = listOfNotNull(PublicDatabase.kvPairDao[ProfileMarks.FAVORITES],
+                    PublicDatabase.kvPairDao[ProfileMarks.RECENT])
                 PublicDatabase.kvPairDao.reset()
-                PublicDatabase.kvPairDao.insert(requireNotNull(settings))
+                PublicDatabase.kvPairDao.insert(requireNotNull(settings) + marks)
             }
             return
         }
@@ -155,12 +171,13 @@ internal class BackupRestore private constructor(
         val sql = db.openHelper.writableDatabase
         // Both Room databases use rollback journals. Use SQLite's multi-file commit
         // so a failed settings write or process death cannot leave a partial restore.
-        if (settings != null) {
+        val needsSettingsDb = settings != null || profiles != null
+        if (needsSettingsDb) {
             val path = requireNotNull(PublicDatabase.instance.openHelper.writableDatabase.path)
             sql.execSQL("ATTACH DATABASE ? AS restore_settings", arrayOf(path))
         }
         try {
-            if (settings != null) {
+            if (needsSettingsDb) {
                 sql.requireRollbackJournal("main")
                 sql.requireRollbackJournal("restore_settings")
             }
@@ -177,7 +194,8 @@ internal class BackupRestore private constructor(
                     db.rulesDao().insert(rules)
                 }
                 if (settings != null) {
-                    sql.execSQL("DELETE FROM restore_settings.KeyValuePair")
+                    sql.execSQL("DELETE FROM restore_settings.KeyValuePair WHERE `key` NOT IN (?, ?)",
+                        arrayOf(ProfileMarks.FAVORITES, ProfileMarks.RECENT))
                     sql.compileStatement(
                         "INSERT INTO restore_settings.KeyValuePair (`key`, valueType, value) VALUES (?, ?, ?)"
                     ).use { statement ->
@@ -189,9 +207,18 @@ internal class BackupRestore private constructor(
                         }
                     }
                 }
+                // Replacing profiles may re-use unrelated IDs. Keep this in the same commit.
+                if (profiles != null) {
+                    sql.execSQL("DELETE FROM restore_settings.KeyValuePair WHERE `key` IN (?, ?)",
+                        arrayOf(ProfileMarks.FAVORITES, ProfileMarks.RECENT))
+                    if (favorites.isNotEmpty()) {
+                        sql.execSQL("INSERT INTO restore_settings.KeyValuePair (`key`, valueType, value) VALUES (?, ?, ?)",
+                            arrayOf(ProfileMarks.FAVORITES, KeyValuePair.TYPE_STRING, favorites.joinToString(",").toByteArray()))
+                    }
+                }
             }
         } finally {
-            if (settings != null) sql.execSQL("DETACH DATABASE restore_settings")
+            if (needsSettingsDb) sql.execSQL("DETACH DATABASE restore_settings")
         }
     }
 

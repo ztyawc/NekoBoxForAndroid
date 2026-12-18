@@ -1,132 +1,142 @@
-<?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/content"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp"
-    app:cardElevation="2dp">
+    android:layout_marginStart="10dp"
+    android:layout_marginEnd="10dp"
+    android:layout_marginBottom="12dp"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardBackgroundColor="@color/dashboard_surface"
+    app:cardCornerRadius="22dp"
+    app:cardElevation="0dp"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="bottom"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/group_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/dashboard_text"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                tools:text="日常线路" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/edit"
+                style="@style/DashboardIcon"
+                android:contentDescription="@string/edit"
+                app:srcCompat="@drawable/ic_image_edit" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/options"
+                style="@style/DashboardIcon"
+                android:contentDescription="@string/dashboard_options"
+                app:srcCompat="@drawable/ic_baseline_more_vert_24" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/group_user"
+            style="@style/DashboardCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/group_status"
+            style="@style/DashboardCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            tools:text="4 个节点 · 上次更新于 2 小时前" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/group_quota"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="8dp"
+            android:max="100"
+            android:visibility="gone"
+            app:indicatorColor="?attr/dashboardAccent"
+            app:trackColor="@color/dashboard_divider"
+            app:trackCornerRadius="3dp"
+            app:trackThickness="6dp" />
+
+        <LinearLayout
+            android:id="@+id/subscription_details"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/group_traffic"
+                    style="@style/DashboardCaption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/dashboard_text"
+                    tools:text="已用 38 GB / 剩余 62 GB" />
+
+                <TextView
+                    android:id="@+id/group_expiry"
+                    style="@style/DashboardCaption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    tools:text="2026/12/31 到期" />
+
+                <TextView
+                    android:id="@+id/group_update_state"
+                    style="@style/DashboardCaption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/group_update"
+                style="@style/DashboardAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/group_update"
+                app:icon="@drawable/ic_baseline_refresh_24"
+                app:iconPadding="4dp"
+                app:iconSize="18dp"
+                app:iconTint="?attr/dashboardAccent" />
+        </LinearLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/subscription_update_progress"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
             android:indeterminate="true"
             android:visibility="gone"
-            app:indicatorColor="?selectedColorPrimary" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
-                android:paddingStart="15dp"
-                android:paddingTop="15dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="12dp">
-
-                <TextView
-                    android:id="@+id/group_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:textAppearance="?android:attr/textAppearanceMedium"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textStyle="bold"
-                    tools:text="@string/group_name" />
-
-                <TextView
-                    android:id="@+id/group_user"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?android:attr/textAppearanceSmall"
-                    android:textColor="?android:attr/textColorSecondary"
-                    tools:text="user name" />
-            </LinearLayout>
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/edit"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/edit"
-                android:focusable="true"
-                android:padding="12dp"
-                app:srcCompat="@drawable/ic_image_edit" />
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/options"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:focusable="true"
-                android:nextFocusLeft="@+id/container"
-                android:padding="12dp"
-                app:srcCompat="@drawable/ic_baseline_more_vert_24" />
-
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginLeft="4dp"
-            android:layout_marginRight="4dp"
-            android:layout_marginBottom="4dp"
-            android:gravity="bottom">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:layout_weight="1"
-                android:gravity="bottom"
-                android:orientation="vertical"
-                android:paddingStart="12.5dp"
-                android:paddingTop="8dp">
-
-                <TextView
-                    android:id="@+id/group_traffic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?android:attr/textAppearanceSmall"
-                    android:textColor="?attr/accentOrTextSecondary"
-                    android:visibility="gone"
-                    tools:text="@string/subscription_traffic" />
-
-                <TextView
-                    android:id="@+id/group_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?android:attr/textAppearanceSmall"
-                    android:textColor="?attr/accentOrTextSecondary"
-                    tools:text="@string/group_status_empty" />
-
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/group_update"
-                style="?attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="@string/group_update"
-                android:textColor="?accentOrTextSecondary" />
-        </LinearLayout>
-
+            app:indicatorColor="?attr/dashboardAccent" />
     </LinearLayout>
-
 </com.google.android.material.card.MaterialCardView>

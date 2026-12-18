@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,6 +13,12 @@ import androidx.activity.addCallback
 import androidx.annotation.IdRes
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -41,6 +46,7 @@ import io.nekohasekai.sagernet.fmt.PluginEntry
 import io.nekohasekai.sagernet.group.GroupInterfaceAdapter
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.alert
+import io.nekohasekai.sagernet.ktx.getColour
 import io.nekohasekai.sagernet.ktx.isPlay
 import io.nekohasekai.sagernet.ktx.isPreview
 import io.nekohasekai.sagernet.ktx.launchCustomTab
@@ -57,12 +63,13 @@ class MainActivity : ThemedActivity(),
 
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
+    internal val dashboard by lazy { ConnectionDashboard(this) }
+    private var destination = R.id.nav_configuration
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         binding = LayoutMainBinding.inflate(layoutInflater)
-        binding.fab.initProgress(binding.fabProgress)
         if (themeResId !in intArrayOf(
                 R.style.Theme_SagerNet_Black
             )
@@ -75,25 +82,26 @@ class MainActivity : ThemedActivity(),
         }
         navigation.setNavigationItemSelectedListener(this)
 
+        setContentView(binding.root)
+        applySystemBars()
+        binding.bottomNavigation.setOnItemSelectedListener { item ->
+            if (destination == item.itemId) true else displayFragmentWithId(item.itemId)
+        }
         if (savedInstanceState == null) {
             displayFragmentWithId(R.id.nav_configuration)
+        } else {
+            updateNavigation(savedInstanceState.getInt("destination", R.id.nav_configuration))
         }
         onBackPressedDispatcher.addCallback {
-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
-                moveTaskToBack(true)
-            } else {
-                displayFragmentWithId(R.id.nav_configuration)
+            val current = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
+            when {
+                binding.drawerLayout.isOpen -> binding.drawerLayout.closeDrawers()
+                current?.onBackPressed() == true -> Unit
+                current is ConfigurationFragment -> moveTaskToBack(true)
+                else -> displayFragmentWithId(R.id.nav_configuration)
             }
         }
-
-        binding.fab.setOnClickListener {
-            if (DataStore.serviceState.canStop) SagerNet.stopService() else connect.launch(
-                null
-            )
-        }
-        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
-
-        setContentView(binding.root)
+        dashboard.bindCompact()
         changeState(BaseService.State.Idle)
         connection.connect(this, this)
         DataStore.configurationStore.registerChangeListener(this)
@@ -312,23 +320,56 @@ class MainActivity : ThemedActivity(),
     }
 
 
-    @SuppressLint("CommitTransaction")
-    fun displayFragment(fragment: ToolbarFragment) {
-        if (fragment is ConfigurationFragment) {
-            binding.stats.allowShow = true
-            binding.fab.show()
-        } else if (!DataStore.showBottomBar) {
-            binding.stats.allowShow = false
-            binding.stats.performHide()
-            binding.fab.hide()
+    private fun applySystemBars() {
+        if (Build.VERSION.SDK_INT < 35) return
+        val light = androidx.core.graphics.ColorUtils.calculateLuminance(
+            getColour(R.color.dashboard_background)
+        ) > 0.5
+        WindowCompat.getInsetsController(window, binding.root).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
         }
+        // Reserve the bars once for the whole activity, including the drawer and short pages.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
+            val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val safe = insets.getInsets(bars)
+            binding.drawerLayout.updatePadding(left = safe.left, top = safe.top,
+                right = safe.right, bottom = safe.bottom)
+            WindowInsetsCompat.Builder(insets).setInsets(bars, Insets.NONE).build()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("destination", destination)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun updateNavigation(@IdRes id: Int) {
+        destination = id
+        navigation.setCheckedItem(id)
+        val tab = binding.bottomNavigation.menu.findItem(id)
+        binding.bottomNavigation.isVisible = tab != null
+        tab?.isChecked = true
+        binding.compactControls.isVisible = id != R.id.nav_configuration && DataStore.showBottomBar
+    }
+
+    fun toggleService() {
+        when {
+            DataStore.serviceState.canStop -> SagerNet.stopService()
+            DataStore.serviceState != BaseService.State.Stopped -> return
+            DataStore.selectedProxy <= 0 -> snackbar(R.string.profile_empty).show()
+            else -> connect.launch(null)
+        }
+    }
+
+    private fun displayFragment(fragment: ToolbarFragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_holder, fragment)
             .commitAllowingStateLoss()
         binding.drawerLayout.closeDrawers()
     }
 
-    fun displayFragmentWithId(@IdRes id: Int): Boolean {
+    fun displayFragmentWithId(@IdRes id: Int, backup: Boolean = false): Boolean {
         when (id) {
             R.id.nav_configuration -> {
                 displayFragment(ConfigurationFragment())
@@ -338,7 +379,9 @@ class MainActivity : ThemedActivity(),
             R.id.nav_route -> displayFragment(RouteFragment())
             R.id.nav_settings -> displayFragment(SettingsFragment())
             R.id.nav_traffic -> displayFragment(WebviewFragment())
-            R.id.nav_tools -> displayFragment(ToolsFragment())
+            R.id.nav_tools -> displayFragment(ToolsFragment().apply {
+                arguments = Bundle().apply { putBoolean("backup", backup) }
+            })
             R.id.nav_logcat -> displayFragment(LogcatFragment())
             R.id.nav_faq -> {
                 launchCustomTab("https://matsuridayo.github.io/")
@@ -353,33 +396,23 @@ class MainActivity : ThemedActivity(),
 
             else -> return false
         }
-        navigation.menu.findItem(id).isChecked = true
+        updateNavigation(id)
         return true
     }
 
-    private fun changeState(
-        state: BaseService.State,
-        msg: String? = null,
-        animate: Boolean = false,
-    ) {
+    private fun changeState(state: BaseService.State, msg: String? = null) {
         DataStore.serviceState = state
-
-        binding.fab.changeState(state, DataStore.serviceState, animate)
-        binding.stats.changeState(state)
-        if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
+        dashboard.refresh(msg)
+        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.selectionChanged()
+        if (msg != null) snackbar(getString(R.string.vpn_error, msg))
+            .setAction(R.string.menu_log) { displayFragmentWithId(R.id.nav_logcat) }.show()
     }
 
-    override fun snackbarInternal(text: CharSequence): Snackbar {
-        return Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG).apply {
-            if (binding.fab.isShown) {
-                anchorView = binding.fab
-            }
-            // TODO
-        }
-    }
+    override fun snackbarInternal(text: CharSequence): Snackbar =
+        Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG)
 
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
-        changeState(state, msg, true)
+        changeState(state, msg)
     }
 
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
@@ -404,7 +437,7 @@ class MainActivity : ThemedActivity(),
     // may NOT called when app is in background
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
+        dashboard.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
@@ -415,8 +448,8 @@ class MainActivity : ThemedActivity(),
 
     override fun cbSelectorUpdate(id: Long) {
         val old = DataStore.selectedProxy
-        DataStore.selectedProxy = id
         DataStore.currentProfile = id
+        DataStore.selectedProxy = id
         runOnDefaultDispatcher {
             ProfileManager.postUpdate(old, true)
             ProfileManager.postUpdate(id, true)
@@ -425,6 +458,11 @@ class MainActivity : ThemedActivity(),
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         when (key) {
+            Key.PROFILE_ID -> runOnUiThread {
+                dashboard.refresh()
+                (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.selectionChanged()
+            }
+            Key.SHOW_BOTTOM_BAR -> runOnUiThread { updateNavigation(destination) }
             Key.SERVICE_MODE -> onBinderDied()
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
                 if (DataStore.serviceState.canStop) {
@@ -439,6 +477,7 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        dashboard.refresh()
     }
 
     override fun onStop() {

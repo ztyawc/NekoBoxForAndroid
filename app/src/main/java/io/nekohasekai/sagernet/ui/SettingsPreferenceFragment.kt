@@ -76,6 +76,18 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         DataStore.initGlobal()
         addPreferencesFromResource(R.xml.global_preferences)
 
+        val destinations = mapOf(
+            "openBackup" to R.id.nav_tools,
+            "openTools" to R.id.nav_tools,
+            "openLogs" to R.id.nav_logcat,
+            "openAbout" to R.id.nav_about
+        )
+        for ((key, id) in destinations) {
+            findPreference<Preference>(key)?.setOnPreferenceClickListener {
+                (activity as MainActivity).displayFragmentWithId(id, backup = key == "openBackup")
+            }
+        }
+
         val appTheme = findPreference<ColorPickerPreference>(Key.APP_THEME)!!
         appTheme.setOnPreferenceChangeListener { _, newTheme ->
             if (DataStore.serviceState.started) {

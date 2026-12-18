@@ -1,0 +1,6 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/node_test" android:title="@string/connection_test_url_test" />
+    <item android:id="@+id/node_edit" android:title="@string/edit" />
+    <item android:id="@+id/node_share" android:title="@string/share" />
+    <item android:id="@+id/node_remove" android:title="@string/delete" />
+</menu>

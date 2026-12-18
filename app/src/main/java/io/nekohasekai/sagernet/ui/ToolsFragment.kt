@@ -27,6 +27,9 @@ class ToolsFragment : ToolbarFragment(R.layout.layout_tools) {
                 true
             }
         }.attach()
+        if (savedInstanceState == null && arguments?.getBoolean("backup") == true) {
+            binding.toolsPager.setCurrentItem(1, false)
+        }
     }
 
     inner class ToolsAdapter(val tools: List<Fragment>) : FragmentStateAdapter(this) {

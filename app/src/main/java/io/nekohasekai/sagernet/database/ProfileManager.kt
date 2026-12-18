@@ -102,6 +102,7 @@ object ProfileManager {
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }
+        iterator { onRemoved(groupId, profileId) }
     }
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {
@@ -130,7 +131,7 @@ object ProfileManager {
     fun getProfiles(profileIds: List<Long>): List<ProxyEntity> {
         if (profileIds.isEmpty()) return listOf()
         return try {
-            SagerDatabase.proxyDao.getEntities(profileIds)
+            profileIds.chunked(900).flatMap { SagerDatabase.proxyDao.getEntities(it) }
         } catch (ex: SQLiteCantOpenDatabaseException) {
             throw IOException(ex)
         } catch (ex: SQLException) {

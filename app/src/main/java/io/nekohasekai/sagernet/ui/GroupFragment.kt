@@ -6,7 +6,8 @@ import android.text.format.Formatter
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
@@ -23,15 +24,12 @@ import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.SubscriptionHistory
+import io.nekohasekai.sagernet.group.SubscriptionUsage
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.ListListener
 import io.nekohasekai.sagernet.widget.QRCodeDialog
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
-import kotlinx.coroutines.delay
-import moe.matsuri.nb4a.utils.Util
-import moe.matsuri.nb4a.utils.toBytesString
-import java.lang.NumberFormatException
-import java.util.*
+import java.util.Date
 
 class GroupFragment : ToolbarFragment(R.layout.layout_group),
     Toolbar.OnMenuItemClickListener {
@@ -165,12 +163,19 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
         val groupList = ArrayList<ProxyGroup>()
 
+        private var counts = emptyMap<Long, Long>()
+        private val removing = mutableSetOf<Long>()
+
         suspend fun reload() {
-            val groups = SagerDatabase.groupDao.allGroups().toMutableList()
-            if (groups.size > 1 && SagerDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
-            groupList.clear()
-            groupList.addAll(groups)
-            groupListView.post {
+            val groups = SagerDatabase.groupDao.allGroups()
+            val sizes = SagerDatabase.proxyDao.groupCounts().associate { it.groupId to it.size }
+            onMainDispatcher {
+                if (view == null) return@onMainDispatcher
+                counts = sizes
+                groupList.clear()
+                groups.filterTo(groupList) {
+                    it.id !in removing && (!it.ungrouped || groups.size == 1 || (sizes[it.id] ?: 0) > 0)
+                }
                 notifyDataSetChanged()
             }
         }
@@ -188,7 +193,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override fun onBindViewHolder(holder: GroupHolder, position: Int) {
-            holder.bind(groupList[position])
+            val group = groupList[position]
+            holder.bind(group, counts[group.id] ?: 0L)
         }
 
         override fun getItemCount(): Int {
@@ -227,14 +233,16 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         fun remove(index: Int) {
-            groupList.removeAt(index)
+            removing.add(groupList.removeAt(index).id)
             notifyItemRemoved(index)
         }
 
         override fun undo(actions: List<Pair<Int, ProxyGroup>>) {
             for ((index, item) in actions) {
-                groupList.add(index, item)
-                notifyItemInserted(index)
+                removing.remove(item.id)
+                val position = index.coerceAtMost(groupList.size)
+                groupList.add(position, item)
+                notifyItemInserted(position)
             }
         }
 
@@ -247,74 +255,38 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override suspend fun groupAdd(group: ProxyGroup) {
-            groupList.add(group)
-            delay(300L)
-
-            onMainDispatcher {
-                undoManager.flush()
-                notifyItemInserted(groupList.size - 1)
-
-                if (group.type == GroupType.SUBSCRIPTION) {
-                    GroupUpdater.startUpdate(group, true)
-                }
-            }
+            reload()
+            if (group.type == GroupType.SUBSCRIPTION) GroupUpdater.startUpdate(group, true)
         }
 
-        override suspend fun groupRemoved(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) return
-            onMainDispatcher {
-                undoManager.flush()
-                if (SagerDatabase.groupDao.allGroups().size <= 2) {
-                    runOnDefaultDispatcher {
-                        reload()
-                    }
-                } else {
-                    groupList.removeAt(index)
-                    notifyItemRemoved(index)
-                }
-            }
-        }
+        override suspend fun groupRemoved(groupId: Long) = reload()
 
-        override suspend fun groupUpdated(group: ProxyGroup) {
-            val index = groupList.indexOfFirst { it.id == group.id }
-            if (index == -1) {
-                reload()
-                return
-            }
-            groupList[index] = group
-            onMainDispatcher {
-                undoManager.flush()
-
-                notifyItemChanged(index)
-            }
-        }
+        override suspend fun groupUpdated(group: ProxyGroup) = reload()
 
         override suspend fun groupUpdated(groupId: Long) {
-            val index = groupList.indexOfFirst { it.id == groupId }
-            if (index == -1) {
+            if (groupId !in GroupUpdater.updating) {
                 reload()
                 return
             }
             onMainDispatcher {
-                notifyItemChanged(index)
+                val index = groupList.indexOfFirst { it.id == groupId }
+                if (index >= 0) notifyItemChanged(index)
             }
         }
-
     }
 
-    override fun onDestroy() {
+    override fun onDestroyView() {
         if (::groupAdapter.isInitialized) {
             GroupManager.removeListener(groupAdapter)
         }
 
-        super.onDestroy()
+        super.onDestroyView()
 
         if (!::undoManager.isInitialized) return
         undoManager.flush()
     }
 
-    inner class GroupHolder(binding: LayoutGroupItemBinding) :
+    inner class GroupHolder(private val binding: LayoutGroupItemBinding) :
         RecyclerView.ViewHolder(binding.root),
         PopupMenu.OnMenuItemClickListener {
 
@@ -398,13 +370,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
 
-        fun bind(group: ProxyGroup) {
+        fun bind(group: ProxyGroup, count: Long) {
             proxyGroup = group
 
-            itemView.setOnClickListener { }
-
-            editButton.isGone = proxyGroup.ungrouped
-            updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
+            itemView.setOnClickListener {
+                DataStore.selectedGroup = group.id
+                activity.displayFragmentWithId(R.id.nav_configuration)
+            }
             groupName.text = proxyGroup.displayName()
 
             editButton.setOnClickListener {
@@ -433,138 +405,67 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 popup.show()
             }
 
-            if (proxyGroup.id in GroupUpdater.updating) {
-                (groupName.parent as LinearLayout).apply {
-                    setPadding(paddingLeft, dp2px(11), paddingRight, paddingBottom)
+            val updating = group.id in GroupUpdater.updating
+            val failed = !updating && group.id in GroupUpdater.failed
+            val progress = GroupUpdater.progress[group.id]
+            subscriptionUpdateProgress.isGone = true
+            if (updating) {
+                subscriptionUpdateProgress.isIndeterminate = progress == null
+                if (progress != null) {
+                    subscriptionUpdateProgress.max = progress.max
+                    subscriptionUpdateProgress.progress = progress.progress
                 }
-
                 subscriptionUpdateProgress.isVisible = true
-
-                if (!GroupUpdater.progress.containsKey(proxyGroup.id)) {
-                    subscriptionUpdateProgress.isIndeterminate = true
-                } else {
-                    subscriptionUpdateProgress.isIndeterminate = false
-                    GroupUpdater.progress[proxyGroup.id]?.let {
-                        subscriptionUpdateProgress.max = it.max
-                        subscriptionUpdateProgress.progress = it.progress
-                    }
-                }
-
-                updateButton.isInvisible = true
-                editButton.isGone = true
-            } else {
-                (groupName.parent as LinearLayout).apply {
-                    setPadding(paddingLeft, dp2px(15), paddingRight, paddingBottom)
-                }
-
-                subscriptionUpdateProgress.isVisible = false
-                updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
-                editButton.isGone = proxyGroup.ungrouped
             }
-
-            val subscription = proxyGroup.subscription
-            if (subscription != null && subscription.bytesUsed > 0L) { // SIP008 & Open Online Config
-                groupTraffic.isVisible = true
-                groupTraffic.text = if (subscription.bytesRemaining > 0L) {
-                    app.getString(
-                        R.string.subscription_traffic, Formatter.formatFileSize(
-                            app, subscription.bytesUsed
-                        ), Formatter.formatFileSize(
-                            app, subscription.bytesRemaining
-                        )
-                    )
-                } else {
-                    app.getString(
-                        R.string.subscription_used, Formatter.formatFileSize(
-                            app, subscription.bytesUsed
-                        )
-                    )
-                }
-                groupStatus.setPadding(0)
-            } else if (subscription != null && !subscription.subscriptionUserinfo.isNullOrBlank()) { // Raw
-                var text = ""
-
-                fun get(regex: String): String? {
-                    return regex.toRegex().findAll(subscription.subscriptionUserinfo).mapNotNull {
-                        if (it.groupValues.size > 1) it.groupValues[1] else null
-                    }.firstOrNull()
-                }
-
-                try {
-                    var used: Long = 0
-                    get("upload=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    get("download=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    val total = get("total=([0-9]+)")?.toLong() ?: 0
-                    val remain = total - used
-                    if (used > 0 || total > 0) {
-                        text += if (remain > 0) {
-                            getString(
-                                R.string.subscription_traffic,
-                                used.toBytesString(),
-                                remain.toBytesString()
-                            )
-                        } else {
-                            getString(R.string.subscription_used, used.toBytesString())
-                        }
-                    }
-                    get("expire=([0-9]+)")?.apply {
-                        text += "\n"
-                        text += getString(
-                            R.string.subscription_expire,
-                            Util.timeStamp2Text(this.toLong() * 1000)
-                        )
-                    }
-                } catch (_: NumberFormatException) {
-                    // ignore
-                }
-
-                if (text.isNotEmpty()) {
-                    groupTraffic.isVisible = true
-                    groupTraffic.text = text
-                    groupStatus.setPadding(0)
-                }
-            } else {
-                groupTraffic.isVisible = false
-                groupStatus.setPadding(0, 0, 0, dp2px(4))
+            editButton.isVisible = !updating && !group.ungrouped
+            updateButton.isVisible = !updating
+            updateButton.setText(if (failed) R.string.dashboard_retry else R.string.group_update)
+            val sub = group.subscription
+            val now = System.currentTimeMillis()
+            val updated = (sub?.lastUpdated ?: 0) * 1000L
+            val summary = getString(R.string.dashboard_node_count, count)
+            groupStatus.text = when {
+                sub == null -> summary
+                updated <= 0 -> "$summary · ${getString(R.string.group_status_empty_subscription)}"
+                else -> getString(R.string.dashboard_last_update, summary,
+                    DateUtils.getRelativeTimeSpanString(updated, now, DateUtils.MINUTE_IN_MILLIS))
             }
+            groupUser.text = sub?.username
+            groupUser.isVisible = !sub?.username.isNullOrBlank()
+            binding.subscriptionDetails.isVisible = sub != null
+            binding.groupQuota.isGone = true
+            if (sub == null) return
 
-            groupUser.text = subscription?.username ?: ""
-
-            runOnDefaultDispatcher {
-                val size = SagerDatabase.proxyDao.countByGroup(group.id)
-                onMainDispatcher {
-                    @Suppress("DEPRECATION") when (group.type) {
-                        GroupType.BASIC -> {
-                            if (size == 0L) {
-                                groupStatus.setText(R.string.group_status_empty)
-                            } else {
-                                groupStatus.text = getString(R.string.group_status_proxies, size)
-                            }
-                        }
-
-                        GroupType.SUBSCRIPTION -> {
-                            groupStatus.text = if (size == 0L) {
-                                getString(R.string.group_status_empty_subscription)
-                            } else {
-                                val date = Date(group.subscription!!.lastUpdated * 1000L)
-                                getString(
-                                    R.string.group_status_proxies_subscription,
-                                    size,
-                                    "${date.month + 1} - ${date.date}"
-                                )
-                            }
-
-                        }
-                    }
-                }
-
+            val usage = SubscriptionUsage.parse(sub.subscriptionUserinfo,
+                sub.bytesUsed ?: 0L, sub.bytesRemaining ?: 0L, sub.expiryDate ?: 0)
+            val muted = itemView.context.getColour(R.color.dashboard_muted)
+            val warning = itemView.context.getColour(R.color.dashboard_warning)
+            usage.percent?.let { percent ->
+                binding.groupQuota.setIndicatorColor(if (percent >= 90) warning
+                    else itemView.context.getColorAttr(R.attr.dashboardAccent))
+                binding.groupQuota.progress = percent
+                binding.groupQuota.isVisible = true
             }
-
+            fun bytes(value: Long) = Formatter.formatShortFileSize(itemView.context, value)
+            groupTraffic.text = when {
+                usage.used == null && usage.total != null -> getString(R.string.dashboard_traffic_total, bytes(usage.total))
+                usage.used == null -> getString(R.string.dashboard_traffic_unknown)
+                usage.remaining == null -> getString(R.string.subscription_used, bytes(usage.used))
+                else -> getString(R.string.subscription_traffic, bytes(usage.used), bytes(usage.remaining))
+            }
+            groupTraffic.setTextColor(if (usage.remaining == 0L) warning else itemView.context.getColour(R.color.dashboard_text))
+            val expiry = usage.expires
+            binding.groupExpiry.isVisible = expiry != null
+            if (expiry != null) {
+                val date = DateFormat.getMediumDateFormat(itemView.context).format(Date(expiry))
+                binding.groupExpiry.text = getString(
+                    if (expiry <= now) R.string.dashboard_expired else R.string.dashboard_expires, date
+                )
+                binding.groupExpiry.setTextColor(if (expiry <= now) warning else muted)
+            }
+            binding.groupUpdateState.isVisible = updating || failed
+            binding.groupUpdateState.setText(if (failed) R.string.dashboard_update_failed else R.string.dashboard_updating)
+            binding.groupUpdateState.setTextColor(if (failed) warning else muted)
         }
     }
-
 }

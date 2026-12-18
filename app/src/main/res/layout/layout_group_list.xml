@@ -1,36 +1,87 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    tools:context=".ui.ConfigurationFragment">
+    android:background="@color/dashboard_background"
+    android:orientation="vertical">
 
-    <include
-        layout="@layout/layout_appbar"
+    <include layout="@layout/layout_dashboard_appbar" />
+
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/group_tab"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?colorPrimary"
-        android:elevation="4dp"
-        android:visibility="gone"
-        app:tabIndicatorColor="?tabIndicatorColor"
-        app:tabIndicatorFullWidth="false"
-        app:tabMode="scrollable"
-        app:tabPaddingStart="16dp"
-        app:tabRippleColor="?tabRippleColor"
-        app:tabSelectedTextColor="?tabSelectedTextColor"
-        app:tabTextColor="?tabTextColor"
-        app:tabUnboundedRipple="false" />
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/node_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/dashboard_background"
+            app:elevation="0dp">
 
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/group_pager"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+            <include
+                android:id="@+id/connection_panel"
+                layout="@layout/layout_connection_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="4dp"
+                app:layout_scrollFlags="scroll|enterAlways|snap" />
 
+            <com.google.android.material.tabs.TabLayout
+                android:id="@+id/group_tab"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/dashboard_background"
+                android:visibility="gone"
+                app:tabIndicatorColor="?attr/dashboardAccent"
+                app:tabIndicatorFullWidth="false"
+                app:tabMode="scrollable"
+                app:tabSelectedTextColor="?attr/dashboardAccent"
+                app:tabTextColor="@color/dashboard_muted" />
+
+            <LinearLayout
+                android:id="@+id/node_filters"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingStart="6dp"
+                android:paddingEnd="8dp">
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/filter_tab"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@color/dashboard_background"
+                    app:tabIndicatorColor="?attr/dashboardAccent"
+                    app:tabIndicatorFullWidth="false"
+                    app:tabMinWidth="48dp"
+                    app:tabMode="scrollable"
+                    app:tabPaddingEnd="10dp"
+                    app:tabPaddingStart="10dp"
+                    app:tabSelectedTextColor="?attr/dashboardAccent"
+                    app:tabTextColor="@color/dashboard_muted" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/quick_test"
+                    style="@style/DashboardAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/dashboard_latency"
+                    app:icon="@drawable/ic_baseline_speed_24"
+                    app:iconPadding="4dp"
+                    app:iconSize="17dp"
+                    app:iconTint="?attr/dashboardAccent" />
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/group_pager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </LinearLayout>

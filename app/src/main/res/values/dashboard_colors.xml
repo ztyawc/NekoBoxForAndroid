@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dashboard_background">#F9F8FA</color>
+    <color name="dashboard_surface">#FFFFFF</color>
+    <color name="dashboard_text">#211F29</color>
+    <color name="dashboard_muted">#68646F</color>
+    <color name="dashboard_divider">#EAE6EB</color>
+    <color name="dashboard_success">#066B55</color>
+    <color name="dashboard_warning">#A43C1B</color>
+    <color name="dashboard_warning_tint">#FFF0E7</color>
+    <color name="dashboard_on_accent">#FFFFFF</color>
+    <color name="dashboard_pink_ssr">#AC2259</color>
+    <color name="dashboard_pink">#AB1055</color>
+    <color name="dashboard_amber">#805200</color>
+    <color name="dashboard_blue">#1657A5</color>
+    <color name="dashboard_blue_grey">#395968</color>
+    <color name="dashboard_brown">#704B40</color>
+    <color name="dashboard_cyan">#00646E</color>
+    <color name="dashboard_deep_orange">#A33311</color>
+    <color name="dashboard_deep_purple">#6031AD</color>
+    <color name="dashboard_green">#24672C</color>
+    <color name="dashboard_grey">#53515A</color>
+    <color name="dashboard_indigo">#3749A4</color>
+    <color name="dashboard_light_blue">#005F8F</color>
+    <color name="dashboard_light_green">#406115</color>
+    <color name="dashboard_lime">#565F08</color>
+    <color name="dashboard_orange">#8A4600</color>
+    <color name="dashboard_purple">#8331A3</color>
+    <color name="dashboard_red">#AB2929</color>
+    <color name="dashboard_teal">#00655B</color>
+    <color name="dashboard_yellow">#705800</color>
+    <color name="dashboard_black">#27242F</color>
+</resources>

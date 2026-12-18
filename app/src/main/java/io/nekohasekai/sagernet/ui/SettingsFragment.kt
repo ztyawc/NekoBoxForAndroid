@@ -14,7 +14,8 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.settings)
 
-        parentFragmentManager.beginTransaction()
+        if (savedInstanceState != null) return
+        childFragmentManager.beginTransaction()
             .replace(R.id.settings, SettingsPreferenceFragment())
             .commitAllowingStateLoss()
     }

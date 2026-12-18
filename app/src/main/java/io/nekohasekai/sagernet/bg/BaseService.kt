@@ -15,6 +15,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileMarks
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.PluginManager
@@ -389,6 +390,8 @@ class BaseService {
                     }
 
                     startProcesses()
+                    runCatching { ProfileMarks.connected(DataStore.currentProfile) }
+                        .onFailure { Logs.w("Could not record recent profile") }
                     data.changeState(State.Connected)
 
                     lateInit()

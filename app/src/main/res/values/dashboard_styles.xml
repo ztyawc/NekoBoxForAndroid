@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DashboardPill" parent="ShapeAppearance.MaterialComponents.SmallComponent">
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <style name="DashboardIndicator" parent="">
+        <item name="android:width">60dp</item>
+        <item name="android:height">32dp</item>
+        <item name="shapeAppearance">@style/DashboardPill</item>
+        <item name="android:color">@color/dashboard_indicator</item>
+    </style>
+
+    <style name="DashboardAction" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">?attr/dashboardAccent</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="cornerRadius">24dp</item>
+    </style>
+
+    <style name="DashboardIcon" parent="">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:focusable">true</item>
+        <item name="tint">@color/dashboard_muted</item>
+    </style>
+
+    <style name="DashboardCaption" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/dashboard_muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="DashboardSpeed" parent="DashboardCaption">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/dashboard_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>

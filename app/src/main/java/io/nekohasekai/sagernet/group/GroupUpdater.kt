@@ -123,6 +123,7 @@ abstract class GroupUpdater {
     companion object {
 
         val updating = Collections.synchronizedSet<Long>(mutableSetOf())
+        val failed = Collections.synchronizedSet<Long>(mutableSetOf())
         val progress = Collections.synchronizedMap<Long, Progress>(mutableMapOf())
 
         fun startUpdate(proxyGroup: ProxyGroup, byUser: Boolean) {
@@ -146,10 +147,13 @@ abstract class GroupUpdater {
                     if (!byUser && subscription.updateWhenConnectedOnly) return false
                     if (byUser && ui?.confirm(app.getString(R.string.update_subscription_warning)) != true) return false
                 }
-                return RawUpdater.doUpdate(group, subscription, ui, byUser)
+                val applied = RawUpdater.doUpdate(group, subscription, ui, byUser)
+                if (applied) failed.remove(id)
+                return applied
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failed.add(id)
                 Logs.w("Subscription update failed (${e.javaClass.simpleName})")
                 ui?.onUpdateFailure(proxyGroup, e.readableMessage)
                 return false

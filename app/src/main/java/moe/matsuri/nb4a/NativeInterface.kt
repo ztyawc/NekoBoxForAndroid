@@ -9,6 +9,7 @@ import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileMarks
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -97,6 +98,12 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
                     looper?.selectMain(id)
                     displayProfileName = ServiceNotification.genTitle(ent)
                     data.notification?.postNotificationTitle(displayProfileName)
+                }
+                // The activity may be closed when a selector switches from the dashboard.
+                DataStore.currentProfile = id
+                if (data.state.connected) {
+                    runCatching { ProfileMarks.connected(id) }
+                        .onFailure { Logs.w("Could not record recent profile") }
                 }
                 // post binder
                 data.binder.broadcast { b ->

@@ -154,6 +154,8 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 })
 
                 put("groups", JSONArray(groups.map { it.toBase64Str() }))
+                val favorites = ProfileMarks.favorites()
+                put("favorites", JSONArray(nodes.map { it.id }.filter { it in favorites }))
                 // v1 group parcels omit the selector and pre/post proxy IDs.
                 put("groupOptions", JSONObject().apply {
                     groups.forEach { group ->
@@ -173,7 +175,9 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             }
             if (setting) {
                 put("settings", JSONArray().apply {
-                    PublicDatabase.kvPairDao.all().forEach {
+                    PublicDatabase.kvPairDao.all().filterNot {
+                        it.key == ProfileMarks.FAVORITES || it.key == ProfileMarks.RECENT
+                    }.forEach {
                         put(it.toBase64Str())
                     }
                 })
