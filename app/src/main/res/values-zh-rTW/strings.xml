@@ -440,4 +440,6 @@
     <string name="diagnostic_tls">TLS 交握失敗，請檢查 TLS 設定與伺服器名稱。</string>
     <string name="diagnostic_auth">驗證失敗，請檢查節點憑證。</string>
     <string name="diagnostic_dns">DNS 解析失敗，請檢查網域名稱與 DNS 設定。</string>
+    <string name="backup_export_failed">匯出備份失敗，請檢查設定與剩餘空間。</string>
+    <string name="backup_over_limit">備份超過 16 MiB 文字或每項 5 萬筆的限制，請分開匯出。</string>
 </resources>

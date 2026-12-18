@@ -4,12 +4,13 @@
 
 | 想构建的版本 | 分支 | `baseline` | 应用源码 | 目标 API |
 | --- | --- | --- | --- | --- |
+| 第二阶段开发版 | `feature/stage-2` | 不勾选 | 触发时选中的提交 | 37 |
 | Android 17 适配版 | `feature/android-17` | 不勾选 | 触发时选中的提交 | 37 |
 | 原版 1.4.2 对照包 | `main` | 勾选 | 固定为 `5768494` | 35 |
 
-两条路径都保留最低 API 21，构建 `:app:assembleOssDebug`。对照包固定的是应用和内核源码，使用本项目调试工作流锁定的构建工具与规则数据。它不会复用原作者的发布签名。
+三条路径都保留最低 API 21，构建 `:app:assembleOssDebug`。对照包固定的是应用和内核源码，使用本项目调试工作流锁定的构建工具与规则数据。它不会复用原作者的发布签名。
 
-Android 17 分支使用 JDK 17、Gradle 9.4.1、AGP 9.2.1、Kotlin 2.4.21、KSP 2.3.16 和 NDK 29.0.14206865。保留原版内核源码，升级 Room 至 2.7.2，沿用原有数据库版本和迁移规则。
+Android 17 适配版使用 JDK 17、Gradle 9.4.1、AGP 9.2.1、Kotlin 2.4.21、KSP 2.3.16 和 NDK 29.0.14206865。保留原版内核源码，升级 Room 至 2.7.2，沿用原有数据库版本和迁移规则。
 
 ## 产物与检查
 
@@ -17,7 +18,16 @@ Android 17 分支使用 JDK 17、Gradle 9.4.1、AGP 9.2.1、Kotlin 2.4.21、KSP 
 
 - 工作流检查 APK 签名、调试标识、目标 API、各架构的原生库和两份规则资源。
 - Android 17 分支还会检查最低 API、局域网权限声明、64 位 APK 的 ZIP 对齐和原生库的 ELF 加载段对齐。依据见 [Android 的 16 KB 内存页说明](https://developer.android.com/guide/practices/page-sizes)。
-- 两个版本的调试包名均为 `moe.nb4a.debug`，与原版正式包 `moe.nb4a` 分开。运行器使用临时调试签名，不同运行生成的 APK 可能无法相互覆盖。切换前保留数据备份，避免直接清空已有配置。[Android 应用签名](https://developer.android.com/studio/publish/app-signing)
+- 原版和第一阶段的调试包名均为 `moe.nb4a.debug`，与原版正式包 `moe.nb4a` 分开。运行器使用临时调试签名，不同运行生成的 APK 可能无法相互覆盖。切换前保留数据备份，避免直接清空已有配置。[Android 应用签名](https://developer.android.com/studio/publish/app-signing)
+
+## 第二阶段开发版
+
+选择 `feature/stage-2`，保持 `baseline` 关闭。工作流在 GitHub 托管运行器上运行 JVM 单元测试、SQLite 文件回滚检查与打包。安装包显示为 **NekoBox Dev**，包名 `moe.nb4a.dev`，与原版正式包及第一阶段调试包分开。可以保留上一版，在 Dev 中导入备份。两者不共享应用数据，测试时只开启其中一个代理服务。
+
+- 开发证书 SHA-256 为 `583b7af36b86d6b84eeee967f1e4499cf65c78e795b96e891b0a0d4164645625`。工作流只在 APK 生成后将 `NB4A_DEBUG_KEYSTORE_B64` 仓库密钥交给独立签名步骤，每个 APK 都须通过证书校验。使用标准 Android 调试密码，密钥文件应始终保密。详情见 [apksigner](https://developer.android.com/tools/apksigner)。
+- 使用相同包名和证书的后续开发包可覆盖升级。GitHub 无法直接读回已保存的密钥，删除或覆盖它会失去这条升级路径。勿用于正式发布。
+- 第二阶段的主库版本为 7，首次升级会新增订阅撤销记录表。保留 1.4.2 的 v1 备份格式，额外记录分组的选择器、前置和落地代理选项。旧备份中缺失的选项不能自动还原。切换前先保留原始备份，文件含敏感配置，勿粘贴到公开讨论区。
+- [第二阶段验收清单和内核评估](stage-2.zh-CN.md)列出验收步骤、触发更新保护的条件和当前限制。
 
 ## Android 17 真机验收范围
 

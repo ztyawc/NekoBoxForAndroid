@@ -99,6 +99,7 @@ class BaseService {
 
         val binder = Binder(this)
         var connectingJob: Job? = null
+        @Volatile var restartAfterStop = false
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
@@ -252,7 +253,12 @@ class BaseService {
             DataStore.baseService = null
             DataStore.vpnService = null
 
-            if (data.state == State.Stopping) return
+            if (data.state == State.Stopping) {
+                // A later manual stop or VPN revocation overrides a pending reload.
+                if (!restart) data.restartAfterStop = false
+                return
+            }
+            data.restartAfterStop = restart
             data.notification?.destroy()
             data.notification = null
             this as Service
@@ -278,7 +284,7 @@ class BaseService {
                 // change the state
                 data.changeState(State.Stopped, msg)
                 // stop the service if nothing has bound to it
-                if (restart) startRunner() else {
+                if (data.restartAfterStop) startRunner() else {
                     stopSelf()
                 }
             }

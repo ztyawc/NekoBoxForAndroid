@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.bg
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -61,6 +62,16 @@ object SubscriptionUpdater {
             .setSmallIcon(R.drawable.ic_service_active)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
+        @SuppressLint("MissingPermission")
+        private fun notifyIfAllowed(id: Int, text: String) {
+            if (!nm.areNotificationsEnabled()) return
+            try {
+                nm.notify(id, notification.setOnlyAlertOnce(true).setContentText(text).build())
+            } catch (_: SecurityException) {
+                // Notifications may be revoked while an update is running.
+            }
+        }
+
         override suspend fun doWork(): Result {
             var subscriptions =
                 SagerDatabase.groupDao.subscriptions().filter { it.subscription!!.autoUpdate }
@@ -69,26 +80,21 @@ object SubscriptionUpdater {
                 subscriptions = subscriptions.filter { !it.subscription!!.updateWhenConnectedOnly }
             }
 
-            if (subscriptions.isNotEmpty()) for (profile in subscriptions) {
-                val subscription = profile.subscription!!
-
-                if (((System.currentTimeMillis() / 1000).toInt() - subscription.lastUpdated) < subscription.autoUpdateDelay * 60) {
-                    Logs.d("work: not updating " + profile.displayName())
-                    continue
+            var needsAttention = false
+            try {
+                for (profile in subscriptions) {
+                    val subscription = profile.subscription!!
+                    val age = System.currentTimeMillis() / 1000 - subscription.lastUpdated
+                    if (age < subscription.autoUpdateDelay * 60L) continue
+                    notifyIfAllowed(2, applicationContext.getString(R.string.subscription_update))
+                    if (!GroupUpdater.executeUpdate(profile, false)) needsAttention = true
                 }
-                Logs.d("work: updating " + profile.displayName())
-
-                notification.setContentText(
-                    applicationContext.getString(
-                        R.string.subscription_update_message, profile.displayName()
-                    )
-                )
-                nm.notify(2, notification.build())
-
-                GroupUpdater.executeUpdate(profile, false)
+            } finally {
+                nm.cancel(2)
             }
-
-            nm.cancel(2)
+            if (needsAttention) {
+                notifyIfAllowed(2002, applicationContext.getString(R.string.subscription_review))
+            }
 
             return Result.success()
         }

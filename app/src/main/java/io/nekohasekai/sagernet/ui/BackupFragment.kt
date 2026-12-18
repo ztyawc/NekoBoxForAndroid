@@ -32,39 +32,66 @@ import moe.matsuri.nb4a.utils.Util
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.*
+import java.util.concurrent.Callable
 
 class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
     override fun name0() = app.getString(R.string.backup)
 
-    var content = ""
+    // Persist only the selected sections across the system document picker.
+    private var exportSelection: BooleanArray? = null
     private val exportSettings =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
-            if (data != null) {
-                runOnDefaultDispatcher {
-                    try {
-                        requireActivity().contentResolver.openOutputStream(
-                            data
-                        )!!.bufferedWriter().use {
-                            it.write(content)
-                        }
-                        onMainDispatcher {
-                            snackbar(getString(R.string.action_export_msg)).show()
-                        }
-                    } catch (e: Exception) {
-                        Logs.w(e)
-                        onMainDispatcher {
-                            snackbar(e.readableMessage).show()
-                        }
-                    }
-                }
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            val selection = exportSelection
+            exportSelection = null
+            if (uri != null && view != null) {
+                if (selection != null) export(selection, uri)
+                else snackbar(R.string.backup_export_failed).show()
             }
         }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBooleanArray("exportSections", exportSelection)
+    }
+
+    private fun export(selection: BooleanArray, uri: Uri? = null) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val shareUri = onIoDispatcher {
+                    val text = doBackup(selection[0], selection[1], selection[2])
+                    if (uri != null) {
+                        requireNotNull(app.contentResolver.openOutputStream(uri, "wt"))
+                            .bufferedWriter().use { it.write(text) }
+                        null
+                    } else {
+                        val file = File.createTempFile("nekobox_backup_", ".json", app.cacheDir)
+                        file.writeText(text)
+                        FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", file)
+                    }
+                }
+                if (shareUri == null) {
+                    snackbar(R.string.action_export_msg).show()
+                } else {
+                    val share = Intent(Intent.ACTION_SEND).setType("application/json")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .putExtra(Intent.EXTRA_STREAM, shareUri)
+                    startActivity(Intent.createChooser(share, getString(R.string.share)))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: BackupRestore.TooLarge) {
+                snackbar(R.string.backup_over_limit).show()
+            } catch (_: Exception) {
+                snackbar(R.string.backup_export_failed).show()
+            }
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        exportSelection = savedInstanceState?.getBooleanArray("exportSections")
         val binding = LayoutBackupBinding.bind(view)
 
         binding.resetSettings.setOnClickListener {
@@ -78,62 +105,27 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 .show()
         }
 
-        binding.actionExport.setOnClickListener {
-            val profiles = binding.backupConfigurations.isChecked
-            val rules = binding.backupRules.isChecked
-            val settings = binding.backupSettings.isChecked
-            if (!profiles && !rules && !settings) {
+        fun beginExport(share: Boolean) {
+            val selection = booleanArrayOf(binding.backupConfigurations.isChecked,
+                binding.backupRules.isChecked, binding.backupSettings.isChecked)
+            if (selection.none { it }) {
                 snackbar(R.string.backup_select_some).show()
-                return@setOnClickListener
-            }
-            runOnLifecycleDispatcher {
-                content = doBackup(profiles, rules, settings)
-                onMainDispatcher {
-                    startFilesForResult(
-                        exportSettings, "nekobox_backup_${Date().toLocaleString()}.json"
-                    )
-                }
+            } else if (share) {
+                export(selection)
+            } else {
+                exportSelection = selection
+                startFilesForResult(exportSettings, "nekobox_backup_${System.currentTimeMillis()}.json")
             }
         }
-
-        binding.actionShare.setOnClickListener {
-            val profiles = binding.backupConfigurations.isChecked
-            val rules = binding.backupRules.isChecked
-            val settings = binding.backupSettings.isChecked
-            if (!profiles && !rules && !settings) {
-                snackbar(R.string.backup_select_some).show()
-                return@setOnClickListener
-            }
-            runOnLifecycleDispatcher {
-                content = doBackup(profiles, rules, settings)
-                app.cacheDir.mkdirs()
-                val cacheFile = File(
-                    app.cacheDir, "nekobox_backup_${Date().toLocaleString()}.json"
-                )
-                cacheFile.writeText(content)
-                onMainDispatcher {
-                    startActivity(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("application/json")
-                                .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .putExtra(
-                                    Intent.EXTRA_STREAM, FileProvider.getUriForFile(
-                                        app, BuildConfig.APPLICATION_ID + ".cache", cacheFile
-                                    )
-                                ), app.getString(R.string.abc_shareactionprovider_share_with)
-                        )
-                    )
-                }
-
-            }
-        }
+        binding.actionExport.setOnClickListener { beginExport(false) }
+        binding.actionShare.setOnClickListener { beginExport(true) }
 
         binding.actionImportFile.setOnClickListener {
             startFilesForResult(importFile, "*/*")
         }
     }
 
-    fun Parcelable.toBase64Str(): String {
+    private fun Parcelable.toBase64Str(): String {
         val parcel = Parcel.obtain()
         try {
             writeToParcel(parcel, 0)
@@ -143,17 +135,24 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
     }
 
-    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String {
+    private fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String {
+        // Materialize related rows in a single read to avoid mixing two subscription versions.
+        val (nodes, groups, routes) = SagerDatabase.instance.runInTransaction(Callable {
+            Triple(
+                if (profile) SagerDatabase.proxyDao.getAll() else emptyList(),
+                if (profile) SagerDatabase.groupDao.allGroups() else emptyList(),
+                if (rule) SagerDatabase.rulesDao.allRules() else emptyList()
+            )
+        })
         val out = JSONObject().apply {
             put("version", 1)
             if (profile) {
                 put("profiles", JSONArray().apply {
-                    SagerDatabase.proxyDao.getAll().forEach {
+                    nodes.forEach {
                         put(it.toBase64Str())
                     }
                 })
 
-                val groups = SagerDatabase.groupDao.allGroups()
                 put("groups", JSONArray(groups.map { it.toBase64Str() }))
                 // v1 group parcels omit the selector and pre/post proxy IDs.
                 put("groupOptions", JSONObject().apply {
@@ -167,7 +166,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
             }
             if (rule) {
                 put("rules", JSONArray().apply {
-                    SagerDatabase.rulesDao.allRules().forEach {
+                    routes.forEach {
                         put(it.toBase64Str())
                     }
                 })
@@ -180,9 +179,8 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 })
             }
         }
-        return out.toStringPretty()
+        return BackupRestore.encode(out)
     }
-
 
     private val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
         if (file != null && view != null) readBackup(file)
@@ -197,6 +195,9 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: BackupRestore.TooLarge) {
+                snackbar(R.string.backup_over_limit).show()
+                return@launch
             } catch (_: Exception) {
                 snackbar(R.string.invalid_backup_file).show()
                 return@launch
@@ -228,6 +229,9 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 onDefaultDispatcher { BackupRestore.prepare(json, profiles, rules, settings) }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: BackupRestore.TooLarge) {
+                snackbar(R.string.backup_over_limit).show()
+                return@launch
             } catch (_: Exception) {
                 snackbar(R.string.backup_invalid_data).show()
                 return@launch

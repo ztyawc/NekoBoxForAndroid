@@ -140,6 +140,7 @@ abstract class GroupUpdater {
                 // Download into a private copy. A cancelled preview must not mutate the adapter.
                 val group = SagerDatabase.groupDao.getById(id) ?: return false
                 val subscription = group.subscription ?: return false
+                if (!byUser && !subscription.autoUpdate) return false
                 if (!DataStore.serviceState.connected &&
                     (subscription.link.startsWith("http://") || subscription.updateWhenConnectedOnly)) {
                     if (!byUser && subscription.updateWhenConnectedOnly) return false

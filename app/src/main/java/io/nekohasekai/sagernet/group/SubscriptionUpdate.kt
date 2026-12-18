@@ -4,6 +4,8 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.app
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 
 /** Capture the old version before downloading and never keep a transaction open for a prompt. */
 internal class SubscriptionUpdate(private val group: ProxyGroup) {
@@ -70,6 +72,7 @@ internal class SubscriptionUpdate(private val group: ProxyGroup) {
             if (userInterface?.confirm(preview) != true) return false
         }
 
+        coroutineContext.ensureActive()
         val db = SagerDatabase.instance
         db.runInTransaction {
             val before = requireNotNull(db.groupDao().getById(group.id))

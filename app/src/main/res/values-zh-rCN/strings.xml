@@ -526,4 +526,6 @@
     <string name="diagnostic_tls">TLS 握手失败，请检查 TLS 设置和服务器名称。</string>
     <string name="diagnostic_auth">认证失败，请检查节点凭据。</string>
     <string name="diagnostic_dns">DNS 解析失败，请检查域名和 DNS 设置。</string>
+    <string name="backup_export_failed">导出备份失败，请检查配置和剩余空间。</string>
+    <string name="backup_over_limit">备份超过 16 MiB 文本或每项 5 万条的限制，请分开导出。</string>
 </resources>

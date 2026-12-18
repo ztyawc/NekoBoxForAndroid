@@ -55,6 +55,7 @@ class GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interfac
 
     override suspend fun onUpdateFailure(group: ProxyGroup, message: String) {
         onMainDispatcher {
+            if (context.isFinishing || context.isDestroyed) return@onMainDispatcher
             context.snackbar(message).show()
         }
     }

@@ -606,4 +606,6 @@
     <string name="diagnostic_tls">TLS handshake failed. Check TLS settings and server name.</string>
     <string name="diagnostic_auth">Authentication failed. Check the node credentials.</string>
     <string name="diagnostic_dns">DNS lookup failed. Check the hostname and DNS settings.</string>
+    <string name="backup_export_failed">Backup could not be exported. Check the data and storage space.</string>
+    <string name="backup_over_limit">Backup exceeds the limit of 16 MiB of JSON text or 50,000 entries per section. Try fewer sections.</string>
 </resources>

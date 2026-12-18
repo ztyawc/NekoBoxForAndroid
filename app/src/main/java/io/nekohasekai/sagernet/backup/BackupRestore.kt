@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.preference.PublicDatabase
 import io.nekohasekai.sagernet.fmt.KryoConverters
 import moe.matsuri.nb4a.utils.Util
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.InputStream
 
 internal class BackupRestore private constructor(
@@ -17,6 +18,8 @@ internal class BackupRestore private constructor(
     val rules: List<RuleEntity>?,
     val settings: List<KeyValuePair>?
 ) {
+    class TooLarge : IllegalArgumentException()
+
     companion object {
         private const val MAX_CHARS = 16 * 1024 * 1024
         private const val MAX_ENTRIES = 50000
@@ -28,19 +31,28 @@ internal class BackupRestore private constructor(
                 while (true) {
                     val n = reader.read(chunk)
                     if (n < 0) break
-                    require(text.length + n <= MAX_CHARS)
+                    if (text.length + n > MAX_CHARS) throw TooLarge()
                     text.append(chunk, 0, n)
                 }
             }
-            val json = JSONObject(text.toString())
+            val tokens = JSONTokener(text.toString())
+            val json = tokens.nextValue() as JSONObject
+            require(tokens.nextClean() == '\u0000')
             require(json.opt("version") == 1)
             require(json.has("profiles") || json.has("rules") || json.has("settings"))
             return json
         }
 
+        fun encode(json: JSONObject): String {
+            for (key in listOf("profiles", "groups", "rules", "settings")) {
+                if ((json.optJSONArray(key)?.length() ?: 0) > MAX_ENTRIES) throw TooLarge()
+            }
+            return json.toString().also { if (it.length > MAX_CHARS) throw TooLarge() }
+        }
+
         private fun <T> JSONObject.decode(key: String, create: (Parcel) -> T): List<T> {
             val entries = getJSONArray(key)
-            require(entries.length() <= MAX_ENTRIES)
+            if (entries.length() > MAX_ENTRIES) throw TooLarge()
             return List(entries.length()) { index ->
                 val entry = entries[index] as String
                 require(entry.isNotEmpty() && entry.all { it in '0'..'9' || it in 'a'..'z' ||
@@ -69,7 +81,7 @@ internal class BackupRestore private constructor(
                 KryoConverters.readBackup(ProxyGroup(), it.createByteArray()!!)
             } else null
             if (groups != null) {
-                val extra = json.optJSONObject("groupOptions")
+                val extra = if (json.has("groupOptions")) json.getJSONObject("groupOptions") else null
                 for (group in groups) {
                     extra?.getJSONObject(group.id.toString())?.let {
                         group.isSelector = it.getBoolean("selector")
