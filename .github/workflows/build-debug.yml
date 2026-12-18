@@ -1,215 +1,58 @@
-name: Build debug APK
+name: Assess upstream sing-box on Android
 
 on:
   workflow_dispatch:
-    inputs:
-      baseline:
-        description: Build the original 1.4.2 source instead of the selected ref
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build and verify OSS debug
+  assess:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-        working-directory: android
-    env:
-      PLATFORM: ${{ inputs.baseline && '35' || '37.0' }}
-      NDK_VERSION: ${{ inputs.baseline && '25.0.8775105' || '29.0.14206865' }}
-      BUILD_TOOLS: ${{ inputs.baseline && '35.0.1' || '37.0.0' }}
-      GOTOOLCHAIN: local
+    timeout-minutes: 20
     steps:
-      - name: Check out Android sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.baseline && '5768494d8ae3c74a057bb6d46c0f8dc071b0d821' || github.sha }}
           path: android
           persist-credentials: false
-
-      - name: Check out the Matsuri gomobile toolchain
-        id: mobile
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: MatsuriDayo/gomobile
-          ref: 17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f
-          path: gomobile
+          repository: SagerNet/sing-box
+          ref: b6687472371b340a3eb800beeba34d899c5df659 # v1.14.10
+          path: sing-box
           persist-credentials: false
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        id: go
+          repository: MatsuriDayo/libneko
+          ref: 1c47a3af71990a7b2192e03292b4d246c308ef0b
+          path: libneko
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
-
-      - name: Prepare Android SDK and NDK
-        id: sdk
-        run: |
-          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
-          if [[ ! -f "$ANDROID_HOME/platforms/android-$PLATFORM/android.jar" ||
-                ! -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" ||
-                ! -f "$ndk/source.properties" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-              "platforms;android-$PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
-          fi
-          test -f "$ndk/source.properties"
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-          # Hash tracked trees without following the optional buildScript/nkmr symlink.
-          echo "sources=$(git rev-parse HEAD:libcore HEAD:buildScript | paste -sd-)" >> "$GITHUB_OUTPUT"
-          java -version
-          go version
-
-      - name: Prepare pinned routing databases
-        run: |
-          mkdir -p app/src/main/assets/sing-box
-          cd app/src/main/assets/sing-box
-          fetch_database() {
-            local name=$1 version=$2 digest=$3
-            curl --fail --silent --show-error --location --retry 3 \
-              "https://github.com/SagerNet/sing-$name/releases/download/$version/$name.db" -o "$name.db"
-            echo "$digest  $name.db" | sha256sum --check
-            xz -9 "$name.db"
-            printf '%s' "$version" > "$name.version.txt"
-          }
-          fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
-          fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
-
-      - name: Restore libcore for this native toolchain
-        id: native
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: android/app/libs/libcore.aar
-          key: libcore-v1-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ steps.go.outputs.go-version }}-${{ steps.mobile.outputs.commit }}-${{ steps.sdk.outputs.sources }}
-
-      - name: Build libcore from the project's pinned sources
-        if: steps.native.outputs.cache-hit != 'true'
-        run: |
-          buildScript/lib/core/get_source.sh
-          source buildScript/lib/core/get_source_env.sh
-          test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
-          test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
-          GOPATH=$(go env GOPATH)
-          export GOPATH
-          # init fetches gobind@latest. bind uses our pinned gobind and this workspace.
-          mkdir -p "$GOPATH/bin" "$GOPATH/pkg/gomobile"
-          export PATH="$GOPATH/bin:$PATH"
-          (
-            cd ../gomobile
-            go build -o "$GOPATH/bin/gomobile-matsuri" ./cmd/gomobile
-            go build -o "$GOPATH/bin/gobind-matsuri" ./cmd/gobind
-          )
-          buildScript/lib/core/build.sh
-          test -s app/libs/libcore.aar
-
-      - name: Cache the native library independently of the Gradle build
-        if: steps.native.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: android/app/libs/libcore.aar
-          key: ${{ steps.native.outputs.cache-primary-key }}
-
-      - name: Test on the JVM and assemble debug APKs
-        run: |
-          if [[ "$PLATFORM" == 37.* ]]; then
-            ./gradlew --no-daemon --stacktrace -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssDebug
-            git diff --exit-code -- app/schemas
-            python3 .github/scripts/check-database.py
-          else
-            ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
-          fi
-
-      - name: Sign development APKs separately from Gradle and release signing
-        if: ${{ !inputs.baseline }}
+      - name: Check Android arm64 dependency resolution without publishing an APK
+        working-directory: android/libcore
         env:
-          DEV_KEY: ${{ secrets.NB4A_DEBUG_KEYSTORE_B64 }}
+          GOTOOLCHAIN: local
+          GOOS: android
+          GOARCH: arm64
+          CGO_ENABLED: '1'
         run: |
-          test -n "$DEV_KEY"
-          key=$(mktemp "$RUNNER_TEMP/dev.XXXXXXXX")
-          trap 'unlink "$key"' EXIT
-          printf '%s' "$DEV_KEY" | base64 --decode > "$key"
-          unset DEV_KEY
-          for apk in app/build/outputs/apk/oss/debug/*.apk; do
-            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
-              --ks "$key" --ks-type PKCS12 --ks-pass pass:android --ks-key-alias androiddebugkey \
-              --v4-signing-enabled false "$apk"
-          done
-
-      - name: Check debug identity, signature, native libraries and assets
-        id: verify
-        run: |
-          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
-          package=$(sed -n 's/^PACKAGE_NAME=//p' nb4a.properties)
-          [[ "$package" =~ ^[a-zA-Z0-9_.]+$ ]]
-          if [[ "$PLATFORM" == 37.* ]]; then
-            package="$package.dev"
-          else
-            package="$package.debug"
-          fi
-          commit=$(git rev-parse HEAD)
-          echo "artifact=NekoBox-debug-${commit:0:7}" >> "$GITHUB_OUTPUT"
-          mkdir -p dist
-          shopt -s nullglob
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            files=(app/build/outputs/apk/oss/debug/*-"$abi"-*.apk)
-            test "${#files[@]}" -eq 1
-            apk=${files[0]}
-            "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
-            if [[ "$PLATFORM" == 37.* ]]; then
-              grep -F 'certificate SHA-256 digest: 583b7af36b86d6b84eeee967f1e4499cf65c78e795b96e891b0a0d4164645625' "$RUNNER_TEMP/certs"
-            fi
-            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
-            grep -F "package: name='$package'" "$RUNNER_TEMP/badging"
-            grep -F "targetSdkVersion:'${PLATFORM%%.*}'" "$RUNNER_TEMP/badging"
-            grep -F "sdkVersion:'21'" "$RUNNER_TEMP/badging"
-            grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
-            if [[ "$PLATFORM" == 37.* ]]; then
-              grep -F "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/badging"
-            fi
-            unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz
-            if [[ "$PLATFORM" == 37.* && "$abi" == *64* ]]; then
-              "$tools/zipalign" -c -P 16 4 "$apk"
-              unzip -q "$apk" "lib/$abi/*.so" -d "$RUNNER_TEMP/native"
-              for so in "$RUNNER_TEMP/native/lib/$abi/"*.so; do
-                echo "Checking 16 KB alignment for $so"
-                mapfile -t alignments < <(readelf -lW "$so" | awk '$1 == "LOAD" {print $NF}')
-                (( ${#alignments[@]} > 0 ))
-                for alignment in "${alignments[@]}"; do
-                  echo "LOAD alignment $alignment"
-                  (( alignment >= 16384 ))
-                done
-              done
-            fi
-            cp "$apk" "dist/NekoBox-debug-$abi.apk"
-          done
-          cd dist
-          sha256sum *.apk > SHA256SUMS
+          set -eo pipefail
+          go version
+          tags=with_conntrack,with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api
+          go list -mod=mod -tags "$tags" -deps -e -f '{{if .Error}}{{.ImportPath}} -> {{.Error.Err}}{{end}}' . > "$RUNNER_TEMP/resolution"
           {
-            echo "Android source \`$commit\`"
-            echo "Debug package \`$package\`"
-            echo '~~~'
-            cat SHA256SUMS
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload verified APKs and SHA-256 checksums
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ steps.verify.outputs.artifact }}
-          path: android/dist/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+            echo "## sing-box v1.14.10 dependency assessment"
+            echo "Android arm64 with the existing NekoBox build tags. This checks dependencies only."
+            echo
+            if grep -q ' -> ' "$RUNNER_TEMP/resolution"; then
+              echo "**Direct replacement blocked.**"
+              echo '~~~'
+              grep ' -> ' "$RUNNER_TEMP/resolution"
+              echo '~~~'
+            else
+              echo "Go resolved the dependencies. Next check the bridge APIs and link the native library."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
