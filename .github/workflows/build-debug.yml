@@ -21,8 +21,9 @@ jobs:
         shell: bash
         working-directory: android
     env:
-      NDK_VERSION: 25.0.8775105
-      BUILD_TOOLS: 35.0.1
+      PLATFORM: ${{ inputs.baseline && '35' || '37.0' }}
+      NDK_VERSION: ${{ inputs.baseline && '25.0.8775105' || '29.0.14206865' }}
+      BUILD_TOOLS: ${{ inputs.baseline && '35.0.1' || '37.0.0' }}
       GOTOOLCHAIN: local
     steps:
       - name: Check out Android sources
@@ -33,6 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out the Matsuri gomobile toolchain
+        id: mobile
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: MatsuriDayo/gomobile
@@ -47,15 +49,20 @@ jobs:
           cache: gradle
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
         with:
           go-version: '1.25.14'
           cache: false
 
       - name: Prepare Android SDK and NDK
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-35" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-$PLATFORM/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" ||
+                ! -f "$ndk/source.properties" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platforms;android-$PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          fi
           test -f "$ndk/source.properties"
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
@@ -78,7 +85,15 @@ jobs:
           fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
           fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
 
+      - name: Restore libcore for this native toolchain
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: android/app/libs/libcore.aar
+          key: libcore-v1-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ steps.go.outputs.go-version }}-${{ steps.mobile.outputs.commit }}-${{ hashFiles('android/libcore/**', 'android/buildScript/**') }}
+
       - name: Build libcore from the project's pinned sources
+        if: steps.native.outputs.cache-hit != 'true'
         run: |
           buildScript/lib/core/get_source.sh
           source buildScript/lib/core/get_source_env.sh
@@ -96,6 +111,13 @@ jobs:
           )
           buildScript/lib/core/build.sh
           test -s app/libs/libcore.aar
+
+      - name: Cache the native library independently of the Gradle build
+        if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: android/app/libs/libcore.aar
+          key: ${{ steps.native.outputs.cache-primary-key }}
 
       - name: Assemble debug APKs with the default Android debug key
         run: ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
@@ -117,8 +139,22 @@ jobs:
             "$tools/apksigner" verify --print-certs "$apk"
             "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
             grep -F "package: name='$package.debug'" "$RUNNER_TEMP/badging"
+            grep -F "targetSdkVersion:'${PLATFORM%%.*}'" "$RUNNER_TEMP/badging"
             grep -F 'application-debuggable' "$RUNNER_TEMP/badging"
             unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz
+            if [[ "$PLATFORM" == 37.* && "$abi" == *64* ]]; then
+              "$tools/zipalign" -c -P 16 4 "$apk"
+              unzip -q "$apk" "lib/$abi/*.so" -d "$RUNNER_TEMP/native"
+              for so in "$RUNNER_TEMP/native/lib/$abi/"*.so; do
+                echo "Checking 16 KB alignment for $so"
+                mapfile -t alignments < <(readelf -lW "$so" | awk '$1 == "LOAD" {print $NF}')
+                (( ${#alignments[@]} > 0 ))
+                for alignment in "${alignments[@]}"; do
+                  echo "LOAD alignment $alignment"
+                  (( alignment >= 16384 ))
+                done
+              done
+            fi
             cp "$apk" "dist/NekoBox-debug-$abi.apk"
           done
           cd dist

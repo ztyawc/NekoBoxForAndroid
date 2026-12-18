@@ -2,7 +2,6 @@
 
 plugins {
     id("com.android.application")
-    id("kotlin-android")
     id("com.google.devtools.ksp")
     id("kotlin-parcelize")
 }
@@ -12,10 +11,6 @@ setupApp()
 android {
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
-    }
-    ksp {
-        arg("room.incremental", "true")
-        arg("room.schemaLocation", "$projectDir/schemas")
     }
     bundle {
         language {
@@ -36,6 +31,11 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+}
+
+ksp {
+    arg("room.incremental", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
