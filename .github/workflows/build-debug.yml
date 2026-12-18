@@ -86,15 +86,14 @@ jobs:
           test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
           GOPATH=$(go env GOPATH)
           export GOPATH
-          mkdir -p "$GOPATH/bin"
+          # init fetches gobind@latest. bind uses our pinned gobind and this workspace.
+          mkdir -p "$GOPATH/bin" "$GOPATH/pkg/gomobile"
           export PATH="$GOPATH/bin:$PATH"
-          export GOBIND=gobind-matsuri
           (
             cd ../gomobile
             go build -o "$GOPATH/bin/gomobile-matsuri" ./cmd/gomobile
             go build -o "$GOPATH/bin/gobind-matsuri" ./cmd/gobind
           )
-          (cd libcore && gomobile-matsuri init)
           buildScript/lib/core/build.sh
           test -s app/libs/libcore.aar
 
