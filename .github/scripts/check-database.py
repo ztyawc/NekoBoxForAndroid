@@ -64,6 +64,39 @@ with tempfile.TemporaryDirectory() as folder:
     assert db.execute("SELECT name FROM proxy_groups").fetchall() == [("original",)]
     assert db.execute("SELECT payload FROM subscription_snapshots").fetchall() == [(bytes([2]),)]
     assert db.execute("SELECT key FROM restore_settings.KeyValuePair").fetchall() == [("previous",)]
+
+    # Exercise the same statements used for partial restores, including reused node IDs.
+    android = Path("app/src/main/java/io/nekohasekai/sagernet")
+    restore = (android / "backup/BackupRestore.kt").read_text()
+    keep_marks, drop_marks = re.findall(r'"(DELETE FROM restore_settings.KeyValuePair [^"]+)"', restore)
+    insert = re.search(r'"(INSERT INTO restore_settings.KeyValuePair [^"]+)"', restore).group(1)
+    marks = ("favoriteProfileIds", "recentProfileIds")
+    with db:
+        for key in marks:
+            db.execute(insert, (key, 5, b"1,2"))
+        db.execute(keep_marks, marks)
+        db.execute(insert, ("nightTheme", 5, b"2"))
+    rows = "SELECT key, value FROM restore_settings.KeyValuePair"
+    expected = {marks[0]: b"1,2", marks[1]: b"1,2", "nightTheme": b"2"}
+    assert dict(db.execute(rows)) == expected
+    try:
+        with db:
+            db.execute("DELETE FROM proxy_groups")
+            db.execute(drop_marks, marks)
+            db.execute(insert, (marks[0], 5, b"3"))
+            db.execute(insert, (marks[0], 5, b"4"))
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("expected failed favorites write")
+    assert dict(db.execute(rows)) == expected
+    assert db.execute("SELECT name FROM proxy_groups").fetchall() == [("original",)]
+    with db:
+        db.execute(drop_marks, marks)
+        assert dict(db.execute(rows)) == {"nightTheme": b"2"}
+        db.execute(insert, (marks[0], 5, b"3"))
+    assert dict(db.execute(rows)) == {marks[0]: b"3", "nightTheme": b"2"}
+    print("Settings and profile restores isolated favorites and local history, including rollback")
     db.execute("DETACH DATABASE restore_settings")
     db.close()
 print("Room v6 to v7 schema, cascade and two-file SQLite rollback passed")
@@ -71,5 +104,5 @@ print("Room v6 to v7 schema, cascade and two-file SQLite rollback passed")
 reports = Path("app/build/test-results/testOssDebugUnitTest")
 suites = [ElementTree.parse(path).getroot() for path in reports.glob("TEST-*.xml")]
 total = sum(int(suite.attrib["tests"]) for suite in suites)
-assert total > 0
+assert total > 0 and all(int(s.attrib[k]) == 0 for s in suites for k in ("failures", "errors"))
 print(f"JVM tests passed: {total}")

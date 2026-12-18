@@ -19,16 +19,17 @@ class GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interfac
 
     private val prompts = Mutex()
 
-    override suspend fun confirm(message: String) = prompts.withLock {
+    override suspend fun confirm(message: String, preview: Boolean) = prompts.withLock {
         onMainDispatcher {
             if (context.isFinishing || context.isDestroyed) return@onMainDispatcher false
             suspendCancellableCoroutine<Boolean> { continuation ->
-                val dialog = MaterialAlertDialogBuilder(context).setTitle(R.string.confirm)
+                val dialog = MaterialAlertDialogBuilder(context)
+                    .setTitle(if (preview) R.string.dashboard_preview else R.string.confirm)
                     .setMessage(message)
-                    .setPositiveButton(R.string.yes) { _, _ ->
+                    .setPositiveButton(if (preview) R.string.apply else R.string.yes) { _, _ ->
                         if (continuation.isActive) continuation.resume(true)
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNegativeButton(if (preview) R.string.dashboard_keep else android.R.string.cancel, null)
                     .create()
                 val observer = object : DefaultLifecycleObserver {
                     override fun onDestroy(owner: LifecycleOwner) = dialog.dismiss()

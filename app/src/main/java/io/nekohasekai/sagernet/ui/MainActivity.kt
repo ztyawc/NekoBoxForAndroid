@@ -87,6 +87,10 @@ class MainActivity : ThemedActivity(),
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             if (destination == item.itemId) true else displayFragmentWithId(item.itemId)
         }
+        binding.bottomNavigation.setOnItemReselectedListener {
+            (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)
+                ?.showConnectionPanel()
+        }
         if (savedInstanceState == null) {
             displayFragmentWithId(R.id.nav_configuration)
         } else {
@@ -330,11 +334,12 @@ class MainActivity : ThemedActivity(),
             isAppearanceLightNavigationBars = light
         }
         // Reserve the bars once for the whole activity, including the drawer and short pages.
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { root, insets ->
             val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            val safe = insets.getInsets(bars)
-            binding.drawerLayout.updatePadding(left = safe.left, top = safe.top,
-                right = safe.right, bottom = safe.bottom)
+            val safe = insets.getInsets(bars or WindowInsetsCompat.Type.ime())
+            root.updatePadding(left = safe.left, top = safe.top, right = safe.right, bottom = safe.bottom)
+            binding.bottomNavigation.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime()) &&
+                binding.bottomNavigation.menu.findItem(destination) != null
             WindowInsetsCompat.Builder(insets).setInsets(bars, Insets.NONE).build()
         }
     }

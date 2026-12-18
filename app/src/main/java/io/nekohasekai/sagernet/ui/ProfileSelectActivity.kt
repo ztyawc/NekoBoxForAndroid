@@ -15,6 +15,7 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) return
 
         val selected = intent.getParcelableExtra<ProxyEntity>(EXTRA_SELECTED)
 

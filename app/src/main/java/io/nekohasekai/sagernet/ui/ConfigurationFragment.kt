@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
@@ -98,13 +99,23 @@ import okhttp3.internal.closeQuietly
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 
-class ConfigurationFragment @JvmOverloads constructor(
-    val select: Boolean = false, val selectedItem: ProxyEntity? = null, val titleRes: Int = 0
-) : ToolbarFragment(R.layout.layout_group_list),
+class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
     PopupMenu.OnMenuItemClickListener,
     Toolbar.OnMenuItemClickListener,
     SearchView.OnQueryTextListener,
     OnPreferenceDataStoreChangeListener {
+
+    constructor(select: Boolean, selectedItem: ProxyEntity?, titleRes: Int) : this() {
+        arguments = Bundle().apply {
+            putBoolean("select", select)
+            putParcelable("selectedItem", selectedItem)
+            putInt("titleRes", titleRes)
+        }
+    }
+
+    private val select get() = arguments?.getBoolean("select") == true
+    private val selectedItem get() = arguments?.getParcelable<ProxyEntity>("selectedItem")
+    private val titleRes get() = requireArguments().getInt("titleRes")
 
     interface SelectCallback {
         fun returnProfile(profileId: Long)
@@ -164,6 +175,10 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     override fun onQueryTextSubmit(query: String) = true
+
+    fun showConnectionPanel() {
+        view?.findViewById<AppBarLayout>(R.id.node_header)?.setExpanded(true, true)
+    }
 
     override fun onBackPressed(): Boolean {
         val search = toolbar.menu.findItem(R.id.action_search)?.actionView as? SearchView
@@ -229,6 +244,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         val searchView = toolbar.menu.findItem(R.id.action_search)?.actionView as? SearchView
         searchView?.setOnQueryTextListener(this)
         searchView?.maxWidth = Int.MAX_VALUE
+        searchView?.setOnQueryTextFocusChangeListener { _, focused ->
+            if (focused) view.findViewById<AppBarLayout>(R.id.node_header).setExpanded(false, true)
+        }
         selectedId = selectedItem?.id ?: DataStore.selectedProxy
         favorites = if (select) emptySet() else ProfileMarks.favorites()
         val panel = view.findViewById<View>(R.id.connection_panel)
@@ -274,6 +292,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         adapter.reload()
 
         toolbar.setOnClickListener {
+            showConnectionPanel()
             val fragment = getCurrentGroupFragment()
 
             if (fragment?.adapter != null) {
@@ -520,44 +539,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             }
 
-            R.id.action_clear_traffic_statistics -> {
+            R.id.action_clear_traffic_statistics, R.id.action_connection_test_clear_results -> {
+                val id = DataStore.currentGroupId()
+                val clearTraffic = item.itemId == R.id.action_clear_traffic_statistics
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-                    val toClear = mutableListOf<ProxyEntity>()
-                    if (profiles.isNotEmpty()) for (profile in profiles) {
-                        if (profile.tx != 0L || profile.rx != 0L) {
-                            profile.tx = 0
-                            profile.rx = 0
-                            toClear.add(profile)
-                        }
-                    }
-                    if (toClear.isNotEmpty()) {
-                        ProfileManager.updateProfile(toClear)
-                    }
-                }
-            }
-
-            R.id.action_connection_test_clear_results -> {
-                runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-                    val toClear = mutableListOf<ProxyEntity>()
-                    if (profiles.isNotEmpty()) for (profile in profiles) {
-                        if (profile.status != 0) {
-                            profile.status = 0
-                            profile.ping = 0
-                            profile.error = null
-                            toClear.add(profile)
-                        }
-                    }
-                    if (toClear.isNotEmpty()) {
-                        ProfileManager.updateProfile(toClear)
-                    }
+                    if (clearTraffic) SagerDatabase.proxyDao.clearTraffic(id)
+                    else SagerDatabase.proxyDao.clearTestResults(id)
+                    GroupManager.postReload(id)
                 }
             }
 
             R.id.action_connection_test_delete_unavailable -> {
-                runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                val groupId = DataStore.currentGroupId()
+                runOnLifecycleDispatcher {
+                    val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
                     val toClear = mutableListOf<ProxyEntity>()
                     if (profiles.isNotEmpty()) for (profile in profiles) {
                         if (profile.status != 0 && profile.status != 1) {
@@ -585,8 +580,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_remove_duplicate -> {
-                runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                val groupId = DataStore.currentGroupId()
+                runOnLifecycleDispatcher {
+                    val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
                     val toClear = mutableListOf<ProxyEntity>()
                     val uniqueProxies = LinkedHashSet<Protocols.Deduplication>()
                     for (pf in profiles) {
@@ -688,19 +684,19 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                     1 -> {
                         profileStatusText = getString(R.string.available, profile.ping)
-                        profileStatusColor = context.getColour(R.color.material_green_500)
+                        profileStatusColor = context.getColour(R.color.dashboard_success)
                     }
 
                     2 -> {
                         profileStatusText = profile.error
-                        profileStatusColor = context.getColour(R.color.material_red_500)
+                        profileStatusColor = context.getColour(R.color.dashboard_warning)
                     }
 
                     3 -> {
                         val err = profile.error ?: ""
                         val msg = Protocols.genFriendlyMsg(err)
                         profileStatusText = if (msg != err) msg else getString(R.string.unavailable)
-                        profileStatusColor = context.getColour(R.color.material_red_500)
+                        profileStatusColor = context.getColour(R.color.dashboard_warning)
                     }
                 }
 
@@ -834,6 +830,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         override suspend fun groupRemoved(groupId: Long) = onMainDispatcher {
             reload()
             (activity as? MainActivity)?.dashboard?.refresh()
+            Unit
         }
 
         override suspend fun groupUpdated(group: ProxyGroup) = onMainDispatcher {
@@ -921,8 +918,8 @@ class ConfigurationFragment @JvmOverloads constructor(
             fun updateTo(order: Int) {
                 if (proxyGroup.order == order) return
                 runOnDefaultDispatcher {
-                    proxyGroup.order = order
-                    GroupManager.updateGroup(proxyGroup)
+                    SagerDatabase.groupDao.updateSortMode(proxyGroup.id, order)
+                    GroupManager.postUpdate(proxyGroup.id)
                 }
             }
 

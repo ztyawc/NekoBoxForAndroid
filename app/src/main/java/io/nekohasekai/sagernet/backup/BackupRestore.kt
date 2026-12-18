@@ -160,10 +160,8 @@ internal class BackupRestore private constructor(
     fun commit() {
         if (profiles == null && rules == null) {
             PublicDatabase.instance.runInTransaction {
-                val marks = listOfNotNull(PublicDatabase.kvPairDao[ProfileMarks.FAVORITES],
-                    PublicDatabase.kvPairDao[ProfileMarks.RECENT])
-                PublicDatabase.kvPairDao.reset()
-                PublicDatabase.kvPairDao.insert(requireNotNull(settings) + marks)
+                PublicDatabase.kvPairDao.resetSettings(ProfileMarks.FAVORITES, ProfileMarks.RECENT)
+                PublicDatabase.kvPairDao.insert(requireNotNull(settings))
             }
             return
         }

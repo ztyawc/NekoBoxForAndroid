@@ -55,7 +55,7 @@ internal class ConnectionDashboard(private val activity: MainActivity) {
         val next = DataStore.serviceState
         val selected = DataStore.selectedProxy
         val id = if (next.connected) DataStore.currentProfile else selected
-        if (next != state || id != profileId || message != null) {
+        if (next != state || id != profileId || message != null || speeds.value == null) {
             checkJob?.cancel()
             checkJob = null
             testResult = message?.let { errorLabel(it) }
@@ -77,6 +77,7 @@ internal class ConnectionDashboard(private val activity: MainActivity) {
             }
             name = node?.first
             description = node?.second
+            lookup = null
             status.value = Unit
         }
     }
@@ -166,7 +167,7 @@ internal class ConnectionDashboard(private val activity: MainActivity) {
                 else -> muted
             })
             activeProfile.text = name ?: activity.getString(
-                if (profileId > 0 && lookup?.isActive == true) R.string.dashboard_loading else R.string.profile_empty
+                if (profileId > 0 && lookup != null) R.string.dashboard_loading else R.string.profile_empty
             )
             detail.text = testResult ?: description ?: activity.getString(R.string.dashboard_select_hint)
             detail.setTextColor(if (failed) activity.getColour(R.color.dashboard_warning) else muted)

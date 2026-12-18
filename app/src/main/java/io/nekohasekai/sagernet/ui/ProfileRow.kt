@@ -21,7 +21,7 @@ internal class ProfileRow(private val binding: LayoutProfileBinding) {
     private val selectedSurface = ColorUtils.blendARGB(surface, accent, 0.09f)
     private val warning = context.getColour(R.color.dashboard_warning)
 
-    fun bind(profile: ProxyEntity, group: String?, selected: Boolean, favorite: Boolean,
+    fun bind(profile: ProxyEntity, group: String?, selected: Boolean, starred: Boolean,
              picker: Boolean, compact: Boolean, showAddress: Boolean) = with(binding) {
         val name = profile.displayName()
         row.minimumHeight = dp2px(if (compact) 52 else 68)
@@ -56,11 +56,11 @@ internal class ProfileRow(private val binding: LayoutProfileBinding) {
         profileStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(
             if (profile.status > 1) R.drawable.ic_dashboard_warning else 0, 0, 0, 0
         )
-        this.favorite.isVisible = !picker
-        this.favorite.setImageResource(if (favorite) R.drawable.ic_dashboard_starred else R.drawable.ic_dashboard_star)
-        ImageViewCompat.setImageTintList(this.favorite, ColorStateList.valueOf(if (favorite) accent else muted))
-        this.favorite.contentDescription = context.getString(
-            if (favorite) R.string.dashboard_unstar else R.string.dashboard_star, name
+        favorite.isVisible = !picker
+        favorite.setImageResource(if (starred) R.drawable.ic_dashboard_starred else R.drawable.ic_dashboard_star)
+        ImageViewCompat.setImageTintList(favorite, ColorStateList.valueOf(if (starred) accent else muted))
+        favorite.contentDescription = context.getString(
+            if (starred) R.string.dashboard_unstar else R.string.dashboard_star, name
         )
         edit.isVisible = !picker
         edit.setImageResource(R.drawable.ic_baseline_more_vert_24)

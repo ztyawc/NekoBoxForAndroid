@@ -49,6 +49,9 @@ class KeyValuePair() : Parcelable {
         @Query("DELETE FROM `KeyValuePair`")
         fun reset(): Int
 
+        @Query("DELETE FROM KeyValuePair WHERE `key` NOT IN (:favorites, :recent)")
+        fun resetSettings(favorites: String, recent: String): Int
+
         @Insert
         fun insert(list: List<KeyValuePair>)
     }

@@ -2,12 +2,12 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.format.DateFormat
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.text.format.DateFormat
-import android.text.format.DateUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
@@ -205,31 +205,37 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             return groupList[position].id
         }
 
-        private val updated = HashSet<ProxyGroup>()
+        private val updated = mutableMapOf<Long, Long>()
 
         fun move(from: Int, to: Int) {
+            if (from !in groupList.indices || to !in groupList.indices || from == to) return
             val first = groupList[from]
             var previousOrder = first.userOrder
-            val (step, range) = if (from < to) Pair(1, from until to) else Pair(
-                -1, to + 1 downTo from
-            )
+            val step = if (from < to) 1 else -1
+            val range = if (from < to) from until to else from downTo (to + 1)
             for (i in range) {
                 val next = groupList[i + step]
                 val order = next.userOrder
                 next.userOrder = previousOrder
                 previousOrder = order
                 groupList[i] = next
-                updated.add(next)
+                updated[next.id] = next.userOrder
             }
             first.userOrder = previousOrder
             groupList[to] = first
-            updated.add(first)
+            updated[first.id] = first.userOrder
             notifyItemMoved(from, to)
         }
 
-        fun commitMove() = runOnDefaultDispatcher {
-            updated.forEach { SagerDatabase.groupDao.updateGroup(it) }
+        fun commitMove() {
+            if (updated.isEmpty()) return
+            val moves = updated.toMap()
             updated.clear()
+            runOnDefaultDispatcher {
+                SagerDatabase.instance.runInTransaction {
+                    for ((id, order) in moves) SagerDatabase.groupDao.updatePosition(id, order)
+                }
+            }
         }
 
         fun remove(index: Int) {

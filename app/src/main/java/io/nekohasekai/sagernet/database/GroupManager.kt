@@ -15,7 +15,7 @@ object GroupManager {
     }
 
     interface Interface {
-        suspend fun confirm(message: String): Boolean
+        suspend fun confirm(message: String, preview: Boolean = false): Boolean
         suspend fun alert(message: String)
         suspend fun onUpdateSuccess(group: ProxyGroup, changed: Int)
         suspend fun onUpdateFailure(group: ProxyGroup, message: String)
@@ -45,11 +45,13 @@ object GroupManager {
     }
 
     suspend fun clearGroup(groupId: Long) {
-        DataStore.selectedProxy = 0L
+        val selected = DataStore.selectedProxy
+        val clearsSelection = ProfileManager.getProfile(selected)?.groupId == groupId
         SagerDatabase.instance.runInTransaction {
             SagerDatabase.snapshots.clear(groupId)
             SagerDatabase.proxyDao.deleteAll(groupId)
         }
+        if (clearsSelection && DataStore.selectedProxy == selected) DataStore.selectedProxy = 0L
         iterator { groupUpdated(groupId) }
     }
 

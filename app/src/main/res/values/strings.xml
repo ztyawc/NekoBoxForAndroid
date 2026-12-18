@@ -645,4 +645,6 @@
     <string name="dashboard_data">Backup, tools and diagnostics</string>
     <string name="dashboard_traffic">Traffic and notifications</string>
     <string name="dashboard_advanced">Advanced network settings</string>
+    <string name="dashboard_preview">Review subscription changes</string>
+    <string name="dashboard_keep">Keep current</string>
 </resources>

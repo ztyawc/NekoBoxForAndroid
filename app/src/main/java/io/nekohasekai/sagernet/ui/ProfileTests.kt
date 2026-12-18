@@ -48,7 +48,11 @@ internal object ProfileTests {
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (e: Exception) {
-                                profile.status = if (e is PluginManager.PluginNotFoundException) 2 else 3
+                                profile.status = when (e) {
+                                    is PluginManager.PluginNotFoundException,
+                                    is SocketTimeoutException, is UnknownHostException -> 2
+                                    else -> 3
+                                }
                                 profile.error = when (e) {
                                     is SocketTimeoutException -> app.getString(R.string.connection_test_timeout)
                                     is UnknownHostException -> app.getString(R.string.connection_test_domain_not_found)

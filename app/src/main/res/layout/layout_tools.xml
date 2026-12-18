@@ -16,15 +16,15 @@
         android:id="@+id/tools_tab"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?colorPrimary"
-        android:elevation="4dp"
-        app:tabIndicatorColor="?tabIndicatorColor"
+        android:background="@color/dashboard_background"
+        android:elevation="0dp"
+        app:tabIndicatorColor="?attr/dashboardAccent"
         app:tabIndicatorFullWidth="false"
         app:tabMode="fixed"
         app:tabPaddingStart="16dp"
-        app:tabRippleColor="?tabRippleColor"
-        app:tabSelectedTextColor="?tabSelectedTextColor"
-        app:tabTextColor="?tabTextColor"
+        app:tabRippleColor="?attr/colorControlHighlight"
+        app:tabSelectedTextColor="?attr/dashboardAccent"
+        app:tabTextColor="@color/dashboard_muted"
         app:tabUnboundedRipple="false" />
 
     <androidx.viewpager2.widget.ViewPager2

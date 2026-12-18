@@ -479,4 +479,6 @@
     <string name="dashboard_data">備份、工具與診斷</string>
     <string name="dashboard_traffic">流量與通知</string>
     <string name="dashboard_advanced">進階網路設定</string>
+    <string name="dashboard_preview">預覽訂閱變更</string>
+    <string name="dashboard_keep">保留原設定</string>
 </resources>

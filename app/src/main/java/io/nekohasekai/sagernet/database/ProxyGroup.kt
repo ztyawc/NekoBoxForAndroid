@@ -94,6 +94,12 @@ data class ProxyGroup(
         @Query("SELECT * FROM proxy_groups ORDER BY userOrder")
         fun allGroups(): List<ProxyGroup>
 
+        @Query("UPDATE proxy_groups SET userOrder = :position WHERE id = :id")
+        fun updatePosition(id: Long, position: Long)
+
+        @Query("UPDATE proxy_groups SET `order` = :mode WHERE id = :id")
+        fun updateSortMode(id: Long, mode: Int)
+
         @Query("SELECT * FROM proxy_groups WHERE type = ${GroupType.SUBSCRIPTION}")
         suspend fun subscriptions(): List<ProxyGroup>
 

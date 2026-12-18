@@ -99,7 +99,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 .setMessage(R.string.reset_settings_message)
                 .setNegativeButton(R.string.no, null)
                 .setPositiveButton(R.string.yes) { _, _ ->
-                    DataStore.configurationStore.reset()
+                    PublicDatabase.kvPairDao.resetSettings(ProfileMarks.FAVORITES, ProfileMarks.RECENT)
                     triggerFullRestart(requireContext())
                 }
                 .show()

@@ -69,7 +69,7 @@ internal class SubscriptionUpdate(private val group: ProxyGroup) {
                 section(R.string.group_added, added.map { it.displayName() })
                 section(R.string.group_duplicate, duplicate)
             }
-            if (userInterface?.confirm(preview) != true) return false
+            if (userInterface?.confirm(preview, preview = true) != true) return false
         }
 
         coroutineContext.ensureActive()

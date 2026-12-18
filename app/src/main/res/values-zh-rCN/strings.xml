@@ -565,4 +565,6 @@
     <string name="dashboard_data">备份、工具与诊断</string>
     <string name="dashboard_traffic">流量与通知</string>
     <string name="dashboard_advanced">高级网络设置</string>
+    <string name="dashboard_preview">预览订阅变更</string>
+    <string name="dashboard_keep">保留原配置</string>
 </resources>

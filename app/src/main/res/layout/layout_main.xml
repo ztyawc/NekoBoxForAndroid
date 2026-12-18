@@ -64,6 +64,9 @@
             app:itemActiveIndicatorStyle="@style/DashboardIndicator"
             app:itemHorizontalTranslationEnabled="false"
             app:itemIconTint="@color/dashboard_nav"
+            app:itemRippleColor="?attr/colorControlHighlight"
+            app:itemTextAppearanceActive="@style/TextAppearance.Material3.LabelMedium"
+            app:itemTextAppearanceInactive="@style/TextAppearance.Material3.LabelMedium"
             app:itemTextColor="@color/dashboard_nav"
             app:labelVisibilityMode="labeled"
             app:menu="@menu/main_bottom_menu" />
