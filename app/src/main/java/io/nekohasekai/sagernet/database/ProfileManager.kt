@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.database
 
 import android.database.sqlite.SQLiteCantOpenDatabaseException
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -16,7 +15,6 @@ object ProfileManager {
 
     interface Listener {
         suspend fun onAdd(profile: ProxyEntity)
-        suspend fun onUpdated(data: TrafficData)
         suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean)
         suspend fun onRemoved(groupId: Long, profileId: Long)
     }
@@ -148,10 +146,6 @@ object ProfileManager {
 
     suspend fun postUpdate(profile: ProxyEntity, noTraffic: Boolean = false) {
         iterator { onUpdated(profile, noTraffic) }
-    }
-
-    suspend fun postUpdate(data: TrafficData) {
-        iterator { onUpdated(data) }
     }
 
     suspend fun createRule(rule: RuleEntity, post: Boolean = true): RuleEntity {

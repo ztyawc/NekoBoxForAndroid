@@ -446,9 +446,9 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
-        runOnDefaultDispatcher {
-            ProfileManager.postUpdate(data)
-        }
+        // SagerConnection already dispatches this on the main thread.
+        val page = supportFragmentManager.findFragmentById(R.id.fragment_holder)
+        (page as? ConfigurationFragment)?.showTraffic(data)
     }
 
     override fun cbSelectorUpdate(id: Long) {

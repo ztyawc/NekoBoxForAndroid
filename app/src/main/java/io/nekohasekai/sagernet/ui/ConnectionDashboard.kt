@@ -67,7 +67,6 @@ internal class ConnectionDashboard(private val activity: MainActivity) {
             updateSpeed(null, null)
         }
         vpn = DataStore.serviceMode == Key.MODE_VPN
-        status.value = Unit
         lookup?.cancel()
         lookup = activity.lifecycleScope.launch {
             val node = onIoDispatcher {
@@ -80,6 +79,7 @@ internal class ConnectionDashboard(private val activity: MainActivity) {
             lookup = null
             status.value = Unit
         }
+        status.value = Unit
     }
 
     private fun errorLabel(error: String) = activity.getString(when (ConnectionIssue.classify(error)) {

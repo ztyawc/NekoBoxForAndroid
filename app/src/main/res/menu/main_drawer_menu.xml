@@ -4,22 +4,22 @@
     <group android:checkableBehavior="single">
         <item
             android:id="@+id/nav_configuration"
-            android:icon="@drawable/ic_action_description"
-            android:title="@string/menu_configuration" />
+            android:icon="@drawable/ic_dashboard_plug"
+            android:title="@string/connect" />
 
         <item
             android:id="@+id/nav_group"
-            android:icon="@drawable/ic_baseline_view_list_24"
+            android:icon="@drawable/ic_dashboard_layers"
             android:title="@string/menu_group" />
 
         <item
             android:id="@+id/nav_route"
-            android:icon="@drawable/ic_maps_directions"
+            android:icon="@drawable/ic_dashboard_route"
             android:title="@string/menu_route" />
 
         <item
             android:id="@+id/nav_settings"
-            android:icon="@drawable/ic_action_settings"
+            android:icon="@drawable/ic_dashboard_controls" />
             android:title="@string/settings" />
     </group>
 

@@ -180,6 +180,14 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
         view?.findViewById<AppBarLayout>(R.id.node_header)?.setExpanded(true, true)
     }
 
+    internal fun showTraffic(data: TrafficData) {
+        if (view == null || compact || data.id <= 0) return
+        val page = getCurrentGroupFragment() ?: return
+        if (page.view == null) return
+        val row = page.configurationListView.findViewHolderForItemId(data.id)
+        (row as? GroupFragment.ConfigurationHolder)?.updateTraffic(data)
+    }
+
     override fun onBackPressed(): Boolean {
         val search = toolbar.menu.findItem(R.id.action_search)?.actionView as? SearchView
         if (search != null && !search.isIconified) {
@@ -255,7 +263,9 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
         filters = view.findViewById(R.id.filter_tab)
         if (!select) {
             filter = Filter.entries.getOrNull(savedInstanceState?.getInt("filter") ?: 0) ?: Filter.GROUP
-            (requireActivity() as MainActivity).dashboard.bind(viewLifecycleOwner, LayoutConnectionPanelBinding.bind(panel))
+            val dashboard = (requireActivity() as MainActivity).dashboard
+            dashboard.refresh()
+            dashboard.bind(viewLifecycleOwner, LayoutConnectionPanelBinding.bind(panel))
             Filter.entries.forEach { filters.addTab(filters.newTab().setText(it.title), it == filter) }
             filters.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) = changeFilter(Filter.entries[tab.position])
@@ -853,8 +863,6 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
             }
         }
 
-        override suspend fun onUpdated(data: TrafficData) = Unit
-
         override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = onMainDispatcher {
             if (profile.id == selectedId) (activity as? MainActivity)?.dashboard?.refresh()
             Unit
@@ -1163,13 +1171,6 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
                 } else refreshRow(profile.id)
             }
 
-            override suspend fun onUpdated(data: TrafficData) = onMainDispatcher {
-                if (listBinding == null) return@onMainDispatcher
-                val row = configurationListView.findViewHolderForItemId(data.id) as? ConfigurationHolder
-                row?.updateTraffic(data)
-                Unit
-            }
-
             override suspend fun onRemoved(groupId: Long, profileId: Long) = onMainDispatcher {
                 if (listBinding == null) return@onMainDispatcher
                 pendingRemoval.remove(profileId)
@@ -1347,7 +1348,8 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
     }
 
     private val exportConfig =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+        // Native configurations are JSON, multi-process exports use profiles.txt.
+        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { data ->
             if (data != null) {
                 runOnDefaultDispatcher {
                     try {

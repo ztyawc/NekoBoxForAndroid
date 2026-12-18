@@ -96,17 +96,22 @@ object GroupManager {
         }
     }
 
-    suspend fun deleteGroup(groupId: Long) {
-        SagerDatabase.groupDao.deleteById(groupId)
-        SagerDatabase.proxyDao.deleteByGroup(groupId)
-        iterator { groupRemoved(groupId) }
-        SubscriptionUpdater.reconfigureUpdater()
-    }
+    suspend fun deleteGroup(groupId: Long) = deleteGroups(listOf(groupId))
 
-    suspend fun deleteGroup(group: List<ProxyGroup>) {
-        SagerDatabase.groupDao.deleteGroup(group)
-        SagerDatabase.proxyDao.deleteByGroup(group.map { it.id }.toLongArray())
-        for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
+    suspend fun deleteGroup(group: List<ProxyGroup>) = deleteGroups(group.map { it.id })
+
+    private suspend fun deleteGroups(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val selected = DataStore.selectedProxy
+        val selectedGroup = ProfileManager.getProfile(selected)?.groupId
+        SagerDatabase.instance.runInTransaction {
+            for (id in ids) SagerDatabase.groupDao.deleteById(id)
+            SagerDatabase.proxyDao.deleteByGroup(ids.toLongArray())
+        }
+        if (selectedGroup != null && selectedGroup in ids && DataStore.selectedProxy == selected) {
+            DataStore.selectedProxy = 0L
+        }
+        for (id in ids) iterator { groupRemoved(id) }
         SubscriptionUpdater.reconfigureUpdater()
     }
 

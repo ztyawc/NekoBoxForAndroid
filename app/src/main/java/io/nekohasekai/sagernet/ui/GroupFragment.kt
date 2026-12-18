@@ -83,6 +83,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val index = viewHolder.bindingAdapterPosition
+                if (index == RecyclerView.NO_POSITION) return
                 groupAdapter.remove(index)
                 undoManager.remove(index to (viewHolder as GroupHolder).proxyGroup)
             }
@@ -129,13 +130,24 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         return true
     }
 
-    private lateinit var selectedGroup: ProxyGroup
+    private var exportGroupId = 0L
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong("exportGroup", exportGroupId)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        exportGroupId = savedInstanceState?.getLong("exportGroup") ?: 0L
+    }
 
     private val exportProfiles =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
-            if (data != null) {
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { data ->
+            val id = exportGroupId
+            if (data != null && id > 0L) {
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
+                    val profiles = SagerDatabase.proxyDao.getByGroup(id)
                     val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
                     try {
                         (requireActivity() as MainActivity).contentResolver.openOutputStream(
@@ -293,8 +305,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     }
 
     inner class GroupHolder(private val binding: LayoutGroupItemBinding) :
-        RecyclerView.ViewHolder(binding.root),
-        PopupMenu.OnMenuItemClickListener {
+        RecyclerView.ViewHolder(binding.root) {
 
         lateinit var proxyGroup: ProxyGroup
         val groupName = binding.groupName
@@ -306,7 +317,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         val updateButton = binding.groupUpdate
         val subscriptionUpdateProgress = binding.subscriptionUpdateProgress
 
-        override fun onMenuItemClick(item: MenuItem): Boolean {
+        private fun onGroupAction(item: MenuItem, group: ProxyGroup): Boolean {
 
             fun export(link: String) {
                 val success = SagerNet.trySetPrimaryClip(link)
@@ -317,17 +328,17 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             when (item.itemId) {
                 R.id.action_universal_qr -> {
                     QRCodeDialog(
-                        proxyGroup.toUniversalLink(), proxyGroup.displayName()
+                        group.toUniversalLink(), group.displayName()
                     ).showAllowingStateLoss(parentFragmentManager)
                 }
 
                 R.id.action_universal_clipboard -> {
-                    export(proxyGroup.toUniversalLink())
+                    export(group.toUniversalLink())
                 }
 
                 R.id.action_export_clipboard -> {
                     runOnDefaultDispatcher {
-                        val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
+                        val profiles = SagerDatabase.proxyDao.getByGroup(group.id)
                         val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
                         onMainDispatcher {
                             SagerNet.trySetPrimaryClip(links)
@@ -337,11 +348,11 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 }
 
                 R.id.action_export_file -> {
-                    startFilesForResult(exportProfiles, "profiles_${proxyGroup.displayName()}.txt")
+                    exportGroupId = group.id
+                    startFilesForResult(exportProfiles, "profiles_${group.displayName()}.txt")
                 }
 
                 R.id.action_undo_subscription -> {
-                    val group = selectedGroup
                     MaterialAlertDialogBuilder(requireContext())
                         .setTitle(R.string.subscription_undo)
                         .setMessage(getString(R.string.subscription_undo_prompt, group.displayName()))
@@ -364,7 +375,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                         .setMessage(R.string.clear_profiles_message)
                         .setPositiveButton(R.string.yes) { _, _ ->
                             runOnDefaultDispatcher {
-                                GroupManager.clearGroup(proxyGroup.id)
+                                GroupManager.clearGroup(group.id)
                             }
                         }
                         .setNegativeButton(android.R.string.cancel, null)
@@ -396,18 +407,17 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             optionsButton.setOnClickListener {
-                selectedGroup = proxyGroup
-
                 val popup = PopupMenu(requireContext(), it)
                 popup.menuInflater.inflate(R.menu.group_action_menu, popup.menu)
 
                 if (proxyGroup.type != GroupType.SUBSCRIPTION) {
                     popup.menu.removeItem(R.id.action_share_subscription)
                 }
+                popup.menu.findItem(R.id.action_clear).isEnabled = group.id !in GroupUpdater.updating
                 popup.menu.findItem(R.id.action_undo_subscription).isVisible =
                     proxyGroup.type == GroupType.SUBSCRIPTION && proxyGroup.id !in GroupUpdater.updating &&
                         SagerDatabase.snapshots.exists(proxyGroup.id)
-                popup.setOnMenuItemClickListener(this)
+                popup.setOnMenuItemClickListener { item -> onGroupAction(item, group) }
                 popup.show()
             }
 
