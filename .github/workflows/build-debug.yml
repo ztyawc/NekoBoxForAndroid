@@ -2,17 +2,14 @@ name: Build debug APK
 
 on:
   workflow_dispatch:
-    inputs:
-      baseline:
-        description: Build the original 1.4.2 source instead of the selected ref
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # Only the repository owner can trigger this temporary cloud build.
+    if: github.repository_id == '1501828427' && github.ref == 'refs/heads/ci/stage-4' && github.actor == github.repository_owner
     name: Build and verify OSS debug
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -21,15 +18,16 @@ jobs:
         shell: bash
         working-directory: android
     env:
-      PLATFORM: ${{ inputs.baseline && '35' || '37.0' }}
-      NDK_VERSION: ${{ inputs.baseline && '25.0.8775105' || '29.0.14206865' }}
-      BUILD_TOOLS: ${{ inputs.baseline && '35.0.1' || '37.0.0' }}
+      PLATFORM: '37.0'
+      NDK_VERSION: '29.0.14206865'
+      BUILD_TOOLS: '37.0.0'
+      ANDROID_SOURCE: 'e3d062395d9d9790c08463158afa79723fe7b6e9'
       GOTOOLCHAIN: local
     steps:
       - name: Check out Android sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.baseline && '5768494d8ae3c74a057bb6d46c0f8dc071b0d821' || github.sha }}
+          ref: ${{ github.sha }}
           path: android
           persist-credentials: false
 
@@ -46,12 +44,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         with:
-          go-version: '1.25.14'
+          go-version: '1.26.12'
           cache: false
 
       - name: Prepare Android SDK and NDK
@@ -68,8 +65,6 @@ jobs:
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-          # Hash tracked trees without following the optional buildScript/nkmr symlink.
-          echo "sources=$(git rev-parse HEAD:libcore HEAD:buildScript | paste -sd-)" >> "$GITHUB_OUTPUT"
           java -version
           go version
 
@@ -88,20 +83,43 @@ jobs:
           fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
           fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
 
-      - name: Restore libcore for this native toolchain
-        id: native
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: android/app/libs/libcore.aar
-          key: libcore-v1-${{ runner.arch }}-${{ env.NDK_VERSION }}-${{ steps.go.outputs.go-version }}-${{ steps.mobile.outputs.commit }}-${{ steps.sdk.outputs.sources }}
-
-      - name: Build libcore from the project's pinned sources
-        if: steps.native.outputs.cache-hit != 'true'
+      - name: Apply and verify the temporary source bundle
+        env:
+          PART_A: ${{ secrets.NB4A_S4_EF1FADD6CE_A }}
+          PART_B: ${{ secrets.NB4A_S4_EF1FADD6CE_B }}
+          PART_C: ${{ secrets.NB4A_S4_EF1FADD6CE_C }}
         run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/diagnostics" "$RUNNER_TEMP/sealed"
+          input="$RUNNER_TEMP/source.patch"
+          trap 'rm -f "$input"' EXIT
+          printf '%s%s%s' "$PART_A" "$PART_B" "$PART_C" | base64 --decode | xz -dc > "$input"
+          unset PART_A PART_B PART_C
+          echo "3470a24ce04945fa958dc3986a3f6ede7af457734c792cf584f27b6ddf92f28d  $input" | sha256sum --check
+          git apply --index --whitespace=nowarn "$input" > "$RUNNER_TEMP/diagnostics/source.log" 2>&1
+          git diff --cached --check >> "$RUNNER_TEMP/diagnostics/source.log" 2>&1
+
+      - name: Check native transports and configuration migration on the hosted runner
+        run: |
+          exec > "$RUNNER_TEMP/diagnostics/native.log" 2>&1
           buildScript/lib/core/get_source.sh
           source buildScript/lib/core/get_source_env.sh
           test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
           test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          git -C ../sing-box apply --check --reverse "$PWD/buildScript/lib/core/sniff.patch"
+          export NB4A_RULE_ASSETS="$RUNNER_TEMP/nb4a-rules"
+          mkdir -p "$NB4A_RULE_ASSETS"
+          for db in geoip geosite; do
+            xz -dc "app/src/main/assets/sing-box/$db.db.xz" > "$NB4A_RULE_ASSETS/$db.db"
+          done
+          cd libcore
+          go mod tidy
+          go mod verify
+          go test -v -timeout 5m -tags=with_conntrack,with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api ./...
+
+      - name: Build libcore for Android on the hosted runner
+        run: |
+          exec > "$RUNNER_TEMP/diagnostics/bind.log" 2>&1
           GOPATH=$(go env GOPATH)
           export GOPATH
           # init fetches gobind@latest. bind uses our pinned gobind and this workspace.
@@ -115,25 +133,14 @@ jobs:
           buildScript/lib/core/build.sh
           test -s app/libs/libcore.aar
 
-      - name: Cache the native library independently of the Gradle build
-        if: steps.native.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: android/app/libs/libcore.aar
-          key: ${{ steps.native.outputs.cache-primary-key }}
-
       - name: Test on the JVM and assemble debug APKs
         run: |
-          if [[ "$PLATFORM" == 37.* ]]; then
-            ./gradlew --no-daemon --stacktrace -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssDebug
-            git diff --exit-code -- app/schemas
-            python3 .github/scripts/check-database.py
-          else
-            ./gradlew --no-daemon --stacktrace :app:assembleOssDebug
-          fi
+          exec > "$RUNNER_TEMP/diagnostics/android.log" 2>&1
+          ./gradlew --no-daemon --stacktrace -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssDebug
+          git diff --exit-code -- app/schemas
+          python3 .github/scripts/check-database.py
 
       - name: Sign development APKs separately from Gradle and release signing
-        if: ${{ !inputs.baseline }}
         env:
           DEV_KEY: ${{ secrets.NB4A_DEBUG_KEYSTORE_B64 }}
         run: |
@@ -159,7 +166,7 @@ jobs:
           else
             package="$package.debug"
           fi
-          commit=$(git rev-parse HEAD)
+          commit="$ANDROID_SOURCE"
           echo "artifact=NekoBox-debug-${commit:0:7}" >> "$GITHUB_OUTPUT"
           mkdir -p dist
           shopt -s nullglob
@@ -206,11 +213,35 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload verified APKs and SHA-256 checksums
+      - name: Seal verified APKs or diagnostic logs for the owner
+        if: always() && !cancelled()
+        env:
+          RESULT_PASSPHRASE: ${{ secrets.NB4A_S4_EF1FADD6CE_OUTPUT }}
+          VERIFIED: ${{ steps.verify.outcome }}
+        run: |
+          set -eu -o pipefail
+          umask 077
+          test -n "$RESULT_PASSPHRASE"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME" "$RUNNER_TEMP/diagnostics" "$RUNNER_TEMP/sealed"
+          seal() {
+            local source="$1" name="$2"
+            tar -C "$source" -cf - . | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/sealed/$name.tar.gpg" 3<<<"$RESULT_PASSPHRASE"
+          }
+          if [[ -d app/build/test-results/testOssDebugUnitTest ]]; then
+            cp -r app/build/test-results/testOssDebugUnitTest "$RUNNER_TEMP/diagnostics/"
+          fi
+          seal "$RUNNER_TEMP/diagnostics" logs
+          if [[ "$VERIFIED" == "success" ]]; then
+            seal dist apks
+          fi
+
+      - name: Upload encrypted results
+        if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.verify.outputs.artifact }}
-          path: android/dist/
+          name: NekoBox-${{ env.ANDROID_SOURCE }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed/*.tar.gpg
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 3
