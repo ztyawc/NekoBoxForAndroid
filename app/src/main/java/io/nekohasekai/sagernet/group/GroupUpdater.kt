@@ -7,6 +7,8 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SubscriptionBean
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import moe.matsuri.nb4a.proxy.config.ConfigBean
+import moe.matsuri.nb4a.proxy.config.CustomNodes
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
@@ -93,6 +95,16 @@ abstract class GroupUpdater {
     protected fun rewriteAddress(
         bean: AbstractBean, addresses: List<InetAddress>, ipv6First: Boolean
     ) {
+        if (bean is ConfigBean) {
+            val node = CustomNodes.read(bean) ?: return
+            val candidates = if (CustomNodes.kind(node) == CustomNodes.Kind.QY)
+                addresses.filterIsInstance<Inet4Address>() else addresses
+            val ip = candidates.firstOrNull { (it is Inet4Address) != ipv6First } ?: candidates.firstOrNull() ?: return
+            node.addProperty("server", ip.hostAddress ?: return)
+            bean.config = node.toString()
+            bean.initializeDefaultValues()
+            return
+        }
         val address = addresses.sortedBy { (it is Inet4Address) xor ipv6First }[0].hostAddress
 
         with(bean) {

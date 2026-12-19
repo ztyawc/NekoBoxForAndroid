@@ -1,0 +1,26 @@
+<resources>
+    <string name="node_qy">QyProxy / CN2</string>
+    <string name="node_cmcc">CMCC education</string>
+    <string name="node_uu">UU SNI download</string>
+    <string name="node_vk">VK S6 download</string>
+    <string name="node_role">Line</string>
+    <string name="node_primary">Primary</string>
+    <string name="node_cn2_download">CN2 download</string>
+    <string name="node_method">Authentication method</string>
+    <string name="node_port_end">Last port (optional)</string>
+    <string name="node_game">Game ID</string>
+    <string name="node_server_id">Server ID</string>
+    <string name="node_area">Game area</string>
+    <string name="node_zone">Zone</string>
+    <string name="node_client">Client type</string>
+    <string name="node_version">Client version</string>
+    <string name="node_product">Product</string>
+    <string name="node_obfs">Obfuscation key (0–255)</string>
+    <string name="node_sni">Encrypt SNI</string>
+    <string name="node_optional">Optional settings</string>
+    <string name="node_invalid">Check %1$s before saving</string>
+    <string name="node_qy_hint">IPv4 · TCP and UDP. Enter the actual control port. Fragmented UDP is unsupported.</string>
+    <string name="node_cmcc_hint">Extended SOCKS5 · TCP and optional UDP. Use the method supplied with the node.</string>
+    <string name="node_uu_hint">IPv4 · TCP only. Custom SNI without outer TLS. Enter a numeric IPv4 server address.</string>
+    <string name="node_vk_hint">IPv4 · TCP only. An optional last port enables random port selection. Session credentials must be renewed manually.</string>
+</resources>

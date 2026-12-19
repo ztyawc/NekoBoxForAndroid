@@ -93,6 +93,8 @@ import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.Protocols.getProtocolColor
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity
 import moe.matsuri.nb4a.proxy.config.ConfigSettingActivity
+import moe.matsuri.nb4a.proxy.config.CustomNodeActivity
+import moe.matsuri.nb4a.proxy.config.CustomNodes.Kind
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity
 import moe.matsuri.nb4a.ui.ConnectionTestNotification
 import okhttp3.internal.closeQuietly
@@ -527,6 +529,17 @@ class ConfigurationFragment() : ToolbarFragment(R.layout.layout_group_list),
 
             R.id.action_new_anytls -> {
                 startActivity(Intent(requireActivity(), AnyTLSSettingsActivity::class.java))
+            }
+
+            R.id.action_new_qy, R.id.action_new_cmcc, R.id.action_new_uu, R.id.action_new_vk -> {
+                val kind = when (item.itemId) {
+                    R.id.action_new_qy -> Kind.QY
+                    R.id.action_new_cmcc -> Kind.CMCC
+                    R.id.action_new_uu -> Kind.UU
+                    else -> Kind.VK
+                }
+                startActivity(Intent(requireActivity(), CustomNodeActivity::class.java)
+                    .putExtra(CustomNodeActivity.EXTRA_KIND, kind.name))
             }
 
             R.id.action_new_config -> {

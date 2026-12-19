@@ -1,0 +1,26 @@
+<resources>
+    <string name="node_qy">QyProxy / CN2</string>
+    <string name="node_cmcc">CMCC 教育加速</string>
+    <string name="node_uu">UU SNI 下载</string>
+    <string name="node_vk">VK S6 下载</string>
+    <string name="node_role">线路</string>
+    <string name="node_primary">主线</string>
+    <string name="node_cn2_download">CN2 下载</string>
+    <string name="node_method">认证方式</string>
+    <string name="node_port_end">结束端口（选填）</string>
+    <string name="node_game">游戏 ID</string>
+    <string name="node_server_id">区服 ID</string>
+    <string name="node_area">游戏地区</string>
+    <string name="node_zone">区域</string>
+    <string name="node_client">客户端类型</string>
+    <string name="node_version">客户端版本</string>
+    <string name="node_product">产品</string>
+    <string name="node_obfs">混淆密钥（0–255）</string>
+    <string name="node_sni">加密 SNI</string>
+    <string name="node_optional">可选参数</string>
+    <string name="node_invalid">请检查「%1$s」后再保存</string>
+    <string name="node_qy_hint">IPv4 · 支持 TCP 和 UDP。请填写实际控制端口，不支持 UDP 分片。</string>
+    <string name="node_cmcc_hint">扩展 SOCKS5 · 支持 TCP 和可选 UDP。认证方式须与节点匹配。</string>
+    <string name="node_uu_hint">仅 IPv4 和 TCP。适用于无外层 TLS 的自定义 SNI 下载线路，服务器须填写 IPv4 地址。</string>
+    <string name="node_vk_hint">仅 IPv4 和 TCP。填写结束端口后在范围内随机选取。会话凭据到期需手动更新。</string>
+</resources>

@@ -1,0 +1,2 @@
+# Patch context lines start with a literal space, including before Go tabs.
+buildScript/lib/core/sniff.patch whitespace=-blank-at-eol,-space-before-tab

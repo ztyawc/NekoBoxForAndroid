@@ -12,6 +12,8 @@ import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.getColour
 import moe.matsuri.nb4a.Protocols
+import moe.matsuri.nb4a.proxy.config.CustomNodes
+import moe.matsuri.nb4a.proxy.config.icon
 
 internal class ProfileRow(private val binding: LayoutProfileBinding) {
     private val context = binding.root.context
@@ -32,7 +34,10 @@ internal class ProfileRow(private val binding: LayoutProfileBinding) {
         selectedView.setImageResource(if (selected) R.drawable.ic_dashboard_checked else 0)
         profileName.text = name
         profileName.setTextColor(if (selected) accent else context.getColour(R.color.dashboard_text))
+        val protocol = CustomNodes.kind(profile.configBean)
         profileType.isVisible = !compact
+        profileType.compoundDrawablePadding = dp2px(4)
+        profileType.setCompoundDrawablesRelativeWithIntrinsicBounds(protocol?.icon() ?: 0, 0, 0, 0)
         profileType.text = listOfNotNull(group, profile.displayType()).joinToString(" · ")
         profileAddress.isVisible = showAddress && profile.requireBean().name.isNotBlank()
         profileAddress.text = if (profileAddress.isVisible) profile.displayAddress() else null

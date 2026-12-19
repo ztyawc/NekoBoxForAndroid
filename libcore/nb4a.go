@@ -3,23 +3,20 @@ package libcore
 import (
 	"fmt"
 	"libcore/device"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
-	_ "unsafe"
-
-	"log"
+	"sync"
 
 	"github.com/matsuridayo/libneko/neko_common"
 	"github.com/matsuridayo/libneko/neko_log"
-	"github.com/sagernet/sing-box/nekoutils"
 	"github.com/sagernet/sing-box/option"
 	"golang.org/x/sys/unix"
 )
 
-//go:linkname resourcePaths github.com/sagernet/sing-box/constant.resourcePaths
-var resourcePaths []string
+var assetExtraction sync.WaitGroup
 
 func NekoLogPrintln(s string) {
 	log.Println(s)
@@ -52,7 +49,6 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 	os.Chdir(tmp)
 
 	// sing-box fs
-	resourcePaths = append(resourcePaths, externalAssets)
 	externalAssetsPath = externalAssets
 	internalAssetsPath = internalAssets
 
@@ -64,19 +60,20 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 	neko_log.TruncateOnStart = isBgProcess
 	neko_log.SetupLog(int(maxLogSizeKb)*1024, filepath.Join(cachePath, "neko.log"))
 
-	// nekoutils
-	nekoutils.Selector_OnProxySelected = intfNB4A.Selector_OnProxySelected
+	if pem, err := os.ReadFile(filepath.Join(externalAssets, "ca.pem")); err == nil {
+		updateRootCACerts(pem)
+	}
 
 	// Set up some component
+	if isBgProcess {
+		assetExtraction.Add(1)
+	}
 	go func() {
 		defer device.DeferPanicToError("InitCore-go", func(err error) { log.Println(err) })
-		device.GoDebug(process)
-
-		// certs
-		pem, err := os.ReadFile(externalAssetsPath + "ca.pem")
-		if err == nil {
-			updateRootCACerts(pem)
+		if isBgProcess {
+			defer assetExtraction.Done()
 		}
+		device.GoDebug(process)
 
 		// bg
 		if isBgProcess {

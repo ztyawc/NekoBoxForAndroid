@@ -25,8 +25,12 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     //  libbox interface
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        DataStore.vpnService?.protect(fd)
+        if (DataStore.vpnService?.protect(fd) == false) throw java.io.IOException("VPN socket protection failed")
     }
+
+    override fun defaultInterfaceName(): String = runCatching {
+        SagerNet.underlyingNetwork?.let { SagerNet.connectivity.getLinkProperties(it)?.interfaceName }
+    }.getOrNull().orEmpty()
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
         if (DataStore.vpnService == null) {
@@ -70,10 +74,11 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     // TODO: 'getter for connectionInfo: WifiInfo!' is deprecated
     override fun wifiState(): String {
-        val wifiManager =
-            app.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val connectionInfo = wifiManager.connectionInfo
-        return "${connectionInfo.ssid},${connectionInfo.bssid}"
+        return runCatching {
+            val wifiManager = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val connectionInfo = wifiManager.connectionInfo
+            "${connectionInfo.ssid},${connectionInfo.bssid}"
+        }.getOrDefault(",")
     }
 
     // nb4a interface
@@ -90,7 +95,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         Libcore.resetAllConnections(true)
         DataStore.baseService?.apply {
             runOnDefaultDispatcher {
-                val id = data.proxy!!.config.profileTagMap
+                val id = data.proxy?.config?.profileTagMap.orEmpty()
                     .filterValues { it == tag }.keys.firstOrNull() ?: -1
                 val ent = SagerDatabase.proxyDao.getById(id) ?: return@runOnDefaultDispatcher
                 // traffic & title

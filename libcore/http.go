@@ -77,6 +77,7 @@ type httpClient struct {
 
 func NewHttpClient() HTTPClient {
 	client := new(httpClient)
+	client.tls.RootCAs = externalRoots
 	client.h1h2Client.Transport = &client.h1h2Transport
 	client.h1h2Transport.TLSClientConfig = &client.tls
 	client.h1h2Transport.DisableKeepAlives = true

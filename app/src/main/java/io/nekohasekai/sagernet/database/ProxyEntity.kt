@@ -37,6 +37,8 @@ import moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity
 import moe.matsuri.nb4a.proxy.anytls.toUri
 import moe.matsuri.nb4a.proxy.config.ConfigBean
 import moe.matsuri.nb4a.proxy.config.ConfigSettingActivity
+import moe.matsuri.nb4a.proxy.config.CustomNodes
+import moe.matsuri.nb4a.proxy.config.CustomNodeActivity
 import moe.matsuri.nb4a.proxy.neko.*
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity
 
@@ -242,7 +244,7 @@ data class ProxyEntity(
             is WireGuardBean -> false
             is ShadowTLSBean -> false
             is NekoBean -> false
-            is ConfigBean -> false
+            is ConfigBean -> CustomNodes.kind(configBean) == CustomNodes.Kind.UU
             else -> true
         }
     }
@@ -259,6 +261,7 @@ data class ProxyEntity(
             is HysteriaBean -> toUri()
             is TuicBean -> toUri()
             is AnyTLSBean -> toUri()
+            is ConfigBean -> CustomNodes.uuLink(this) ?: toUniversalLink()
             is NekoBean -> ""
             else -> toUniversalLink()
         }
@@ -270,7 +273,9 @@ data class ProxyEntity(
         return with(requireBean()) {
             StringBuilder().apply {
                 val config = buildConfig(this@ProxyEntity, forExport = true)
-                append(config.config)
+                // User-authored full documents stay byte-for-byte intact.
+                if (this@ProxyEntity.configBean?.type == 0) append(config.config)
+                else append(libcore.Libcore.migrateConfigForExport(config.config))
 
                 if (!config.externalIndex.all { it.chain.isEmpty() }) {
                     name = "profiles.txt"
@@ -455,6 +460,7 @@ data class ProxyEntity(
     }
 
     fun settingIntent(ctx: Context, isSubscription: Boolean): Intent {
+        val kind = CustomNodes.kind(configBean)
         return Intent(
             ctx, when (type) {
                 TYPE_SOCKS -> SocksSettingsActivity::class.java
@@ -472,10 +478,11 @@ data class ProxyEntity(
                 TYPE_SHADOWTLS -> ShadowTLSSettingsActivity::class.java
                 TYPE_ANYTLS -> AnyTLSSettingsActivity::class.java
                 TYPE_CHAIN -> ChainSettingsActivity::class.java
-                TYPE_CONFIG -> ConfigSettingActivity::class.java
+                TYPE_CONFIG -> if (kind != null) CustomNodeActivity::class.java else ConfigSettingActivity::class.java
                 else -> throw IllegalArgumentException()
             }
         ).apply {
+            if (kind != null) putExtra(CustomNodeActivity.EXTRA_KIND, kind.name)
             putExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, id)
             putExtra(ProfileSettingsActivity.EXTRA_IS_SUBSCRIPTION, isSubscription)
         }

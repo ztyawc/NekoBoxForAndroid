@@ -22,6 +22,10 @@ public class ConfigBean extends InternalBean {
         super.initializeDefaultValues();
         if (type == null) type = 0;
         if (config == null) config = "";
+        if (CustomNodes.syncEndpoint(this)) {
+            finalAddress = serverAddress;
+            finalPort = serverPort;
+        }
     }
 
     @Override
@@ -49,7 +53,25 @@ public class ConfigBean extends InternalBean {
         }
     }
 
+    @Override
+    public String displayAddress() {
+        if (CustomNodes.label(this) == null) return "";
+        return (serverAddress.contains(":") ? "[" + serverAddress + "]" : serverAddress) + ":" + serverPort;
+    }
+
+    @Override
+    public boolean canTCPing() {
+        return CustomNodes.syncEndpoint(this);
+    }
+
+    @Override
+    public String network() {
+        return CustomNodes.INSTANCE.network(this);
+    }
+
     public String displayType() {
+        String customLabel = CustomNodes.label(this);
+        if (customLabel != null) return customLabel;
         if (type != null && type == 1 && JavaUtil.isNotBlank(config)) {
             try {
                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);

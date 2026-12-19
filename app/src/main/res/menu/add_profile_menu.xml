@@ -70,6 +70,22 @@
                         android:id="@+id/action_new_wg"
                         android:title="@string/action_wireguard" />
                     <item
+                        android:id="@+id/action_new_qy"
+                        android:icon="@drawable/ic_node_qy"
+                        android:title="@string/node_qy" />
+                    <item
+                        android:id="@+id/action_new_cmcc"
+                        android:icon="@drawable/ic_node_cmcc"
+                        android:title="@string/node_cmcc" />
+                    <item
+                        android:id="@+id/action_new_uu"
+                        android:icon="@drawable/ic_node_uu"
+                        android:title="@string/node_uu" />
+                    <item
+                        android:id="@+id/action_new_vk"
+                        android:icon="@drawable/ic_node_vk"
+                        android:title="@string/node_vk" />
+                    <item
                         android:id="@+id/action_new_config"
                         android:title="@string/custom_config" />
                     <item

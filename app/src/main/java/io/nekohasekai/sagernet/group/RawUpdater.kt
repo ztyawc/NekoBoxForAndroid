@@ -23,14 +23,18 @@ import libcore.Libcore
 import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.config.ConfigBean
+import moe.matsuri.nb4a.proxy.config.CustomNodes
 import moe.matsuri.nb4a.utils.Util
 import org.ini4j.Ini
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import org.yaml.snakeyaml.TypeDescription
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
 import org.yaml.snakeyaml.error.YAMLException
+import org.yaml.snakeyaml.representer.Representer
 import java.io.StringReader
 import androidx.core.net.toUri
 
@@ -141,15 +145,22 @@ object RawUpdater : GroupUpdater() {
 
             try {
 
-                val yaml = Yaml().apply {
-                    addTypeDescription(TypeDescription(String::class.java, "str"))
-                }.loadAs(text, Map::class.java)
+                val options = LoaderOptions().apply { isAllowDuplicateKeys = false }
+                val yaml = Yaml(SafeConstructor(options), Representer(), DumperOptions(), options)
+                    .load<Map<*, *>>(text)
 
                 val globalClientFingerprint = yaml["global-client-fingerprint"]?.toString() ?: ""
 
                 for (proxy in (yaml["proxies"] as? (List<Map<String, Any?>>) ?: error(
                     app.getString(R.string.no_proxies_found_in_file)
                 ))) {
+                    // Recognize CMCC before plain SOCKS5. A malformed private node must
+                    // abort this subscription preview, never silently change its type.
+                    val custom = CustomNodes.fromYaml(proxy)
+                    if (custom != null) {
+                        proxies.add(custom)
+                        continue
+                    }
                     // Note: YAML numbers parsed as "Long"
 
                     when (proxy["type"] as String) {
@@ -580,8 +591,9 @@ object RawUpdater : GroupUpdater() {
                     }
                 }
                 return proxies
-            } catch (e: YAMLException) {
-                Logs.w(e)
+            } catch (_: YAMLException) {
+                // SnakeYAML exception messages may include complete source lines.
+                throw IllegalArgumentException("Invalid YAML subscription")
             }
         } else if (text.contains("[Interface]")) {
             // wireguard
@@ -599,18 +611,24 @@ object RawUpdater : GroupUpdater() {
         try {
             val json = JSONTokener(text).nextValue()
             return parseJSON(json)
+        } catch (e: CustomNodes.Invalid) {
+            throw e
         } catch (ignored: Exception) {
         }
 
         try {
-            return parseProxies(text.decodeBase64UrlSafe()).takeIf { it.isNotEmpty() }
-                ?: error("Not found")
-        } catch (e: Exception) {
-            Logs.w(e)
+            val decoded = text.decodeBase64UrlSafe()
+            parseProxies(decoded).takeIf { it.isNotEmpty() }?.let { return it }
+        } catch (e: CustomNodes.Invalid) {
+            throw e
+        } catch (_: Exception) {
+            // Fall through to plain links.
         }
 
         try {
             return parseProxies(text).takeIf { it.isNotEmpty() } ?: error("Not found")
+        } catch (e: CustomNodes.Invalid) {
+            throw e
         } catch (e: SubscriptionFoundException) {
             throw e
         } catch (ignored: Exception) {
@@ -659,6 +677,9 @@ object RawUpdater : GroupUpdater() {
         val proxies = ArrayList<AbstractBean>()
 
         if (json is JSONObject) {
+            if (json.has("type")) {
+                CustomNodes.fromJson(json.toString())?.let { return listOf(it) }
+            }
             when {
                 json.has("server") && (json.has("up") || json.has("up_mbps")) -> {
                     return listOf(json.parseHysteria1Json())
@@ -685,7 +706,7 @@ object RawUpdater : GroupUpdater() {
                                 it
                             }
                         }.map {
-                            ConfigBean().apply {
+                            CustomNodes.fromJson(it.toString()) ?: ConfigBean().apply {
                                 applyDefaultValues()
                                 type = 1
                                 config = it.toStringPretty()

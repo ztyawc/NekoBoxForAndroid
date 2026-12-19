@@ -3,22 +3,27 @@ package libcore
 import (
 	"crypto/x509"
 	"log"
-	_ "unsafe" // for go:linkname
+
+	"github.com/sagernet/sing-box/option"
 )
 
-//go:linkname systemRoots crypto/x509.systemRoots
-var systemRoots *x509.CertPool
+// The app's optional CA bundle replaces system roots for its own clients only.
+// Avoid reaching into crypto/x509 private state.
+var externalRoots *x509.CertPool
+var externalPEM string
 
 func updateRootCACerts(pem []byte) {
-	x509.SystemCertPool()
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(pem) {
-		log.Println("failed to append certificates from pem")
+		log.Println("failed to load external ca.pem")
 		return
 	}
-	systemRoots = roots
-	log.Println("external ca.pem was loaded")
+	externalRoots = roots
+	externalPEM = string(pem)
 }
 
-//go:linkname initSystemRoots crypto/x509.initSystemRoots
-func initSystemRoots()
+func applyCertificateStore(opts *option.Options) {
+	if externalRoots != nil && opts.Certificate == nil {
+		opts.Certificate = &option.CertificateOptions{Store: "none", Certificate: []string{externalPEM}}
+	}
+}

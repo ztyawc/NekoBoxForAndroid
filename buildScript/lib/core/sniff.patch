@@ -1,0 +1,40 @@
+--- a/option/rule_action.go
++++ b/option/rule_action.go
+@@ -295,4 +295,5 @@
+ 
+ type RouteActionSniff struct {
++	OverrideDestination bool `json:"override_destination,omitempty"`
+ 	Sniffer badoption.Listable[string] `json:"sniffer,omitempty" enum:"tls,http,quic,dns,stun,bittorrent,dtls,ssh,rdp,ntp"`
+ 	Timeout badoption.Duration         `json:"timeout,omitempty"`
+--- a/route/rule/rule_action.go
++++ b/route/rule/rule_action.go
+@@ -82,4 +82,5 @@
+ 	case C.RuleActionTypeSniff:
+ 		sniffAction := &RuleActionSniff{
++			OverrideDestination: action.SniffOptions.OverrideDestination,
+ 			SnifferNames: action.SniffOptions.Sniffer,
+ 			Timeout:      time.Duration(action.SniffOptions.Timeout),
+@@ -464,4 +465,5 @@
+ 
+ type RuleActionSniff struct {
++	OverrideDestination bool
+ 	SnifferNames   []string
+ 	StreamSniffers []sniff.StreamSniffer
+--- a/route/route.go
++++ b/route/route.go
+@@ -759,4 +759,7 @@
+ 		metadata.SniffError = err
+ 		if err == nil {
++			if action.OverrideDestination && M.IsDomainName(metadata.Domain) {
++				metadata.Destination = M.Socksaddr{Fqdn: metadata.Domain, Port: metadata.Destination.Port}
++			}
+ 			if metadata.Domain != "" && metadata.Client != "" {
+ 				r.logger.DebugContext(ctx, "sniffed protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)
+@@ -879,4 +882,7 @@
+ 	finally:
+ 		if err == nil {
++			if action.OverrideDestination && M.IsDomainName(metadata.Domain) {
++				metadata.Destination = M.Socksaddr{Fqdn: metadata.Domain, Port: metadata.Destination.Port}
++			}
+ 			if metadata.Domain != "" && metadata.Client != "" {
+ 				r.logger.DebugContext(ctx, "sniffed packet protocol: ", metadata.Protocol, ", domain: ", metadata.Domain, ", client: ", metadata.Client)

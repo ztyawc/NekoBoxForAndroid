@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.KryoConverters
 import io.nekohasekai.sagernet.ktx.app
 import moe.matsuri.nb4a.proxy.config.ConfigBean
+import moe.matsuri.nb4a.proxy.config.CustomNodes
 import java.math.BigInteger
 import java.security.MessageDigest
 
@@ -27,8 +28,14 @@ internal object SubscriptionHistory {
             bean.customOutboundJson = outbound
             bean.customConfigJson = config
         }
-        val endpoint = if (bean is ConfigBean) "$type/$identity"
-            else "$type/${bean.serverAddress}/${bean.serverPort}"
+        val endpoint = if (bean is ConfigBean) {
+            val node = CustomNodes.read(bean)
+            if (node == null) "$type/$identity" else {
+                val kind = CustomNodes.kind(node)
+                val role = node.get("role")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                "$type/$kind/$role/${bean.serverAddress}/${bean.serverPort}"
+            }
+        } else "$type/${bean.serverAddress}/${bean.serverPort}"
         return SubscriptionPlan.Node(name, endpoint, "$type/$identity")
     }
 

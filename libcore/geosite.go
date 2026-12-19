@@ -2,11 +2,11 @@ package libcore
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	geosites "github.com/sagernet/sing-box/common/geosite"
 	C "github.com/sagernet/sing-box/constant"
-	"github.com/sagernet/sing-box/nekoutils"
 	"github.com/sagernet/sing-box/option"
 )
 
@@ -43,12 +43,13 @@ func (g *geosite) Rules(code string) ([]option.HeadlessRule, error) {
 	}, nil
 }
 
-func init() {
-	nekoutils.GetGeoSiteHeadlessRules = func(name string) ([]option.HeadlessRule, error) {
-		g := new(geosite)
-		if err := g.Open(filepath.Join(externalAssetsPath, "geosite.db")); err != nil {
-			return nil, err
-		}
-		return g.Rules(name)
+func readGeoSite(name string) ([]option.HeadlessRule, error) {
+	g := new(geosite)
+	if err := g.Open(filepath.Join(externalAssetsPath, "geosite.db")); err != nil {
+		return nil, err
 	}
+	if file, ok := g.geositeReader.Upstream().(*os.File); ok {
+		defer file.Close()
+	}
+	return g.Rules(name)
 }

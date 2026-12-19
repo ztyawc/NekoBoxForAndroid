@@ -6,8 +6,6 @@ import (
 	"github.com/sagernet/sing/common/x/list"
 )
 
-// wtf
-
 type interfaceMonitorStub struct{}
 
 func (s *interfaceMonitorStub) Start() error {
@@ -19,7 +17,15 @@ func (s *interfaceMonitorStub) Close() error {
 }
 
 func (s *interfaceMonitorStub) DefaultInterface() *control.Interface {
-	return nil
+	// Android owns routing and network callbacks. A nil interface here would
+	// permanently pause every dialer before the VPN has obtained its first link.
+	name := "android"
+	if intfBox != nil {
+		if n := intfBox.DefaultInterfaceName(); n != "" {
+			name = n
+		}
+	}
+	return &control.Interface{Name: name}
 }
 
 func (s *interfaceMonitorStub) OverrideAndroidVPN() bool {
@@ -40,6 +46,6 @@ func (s *interfaceMonitorStub) UnregisterCallback(element *list.Element[tun.Defa
 func (s *interfaceMonitorStub) RegisterMyInterface(interfaceName string) {
 }
 
-func (s *interfaceMonitorStub) MyInterface() string {
-	return ""
+func (s *interfaceMonitorStub) MyInterfaces() []string {
+	return nil
 }

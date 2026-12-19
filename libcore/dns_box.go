@@ -13,10 +13,7 @@ import (
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/dns"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
-	M "github.com/sagernet/sing/common/metadata"
-	"github.com/sagernet/sing/common/task"
 
 	mDNS "github.com/miekg/dns"
 )
@@ -46,36 +43,40 @@ func newPlatformTransport(iif LocalDNSTransport, tag string, options option.Loca
 	}
 }
 
-func (p *platformLocalDNSTransport) Start(stage adapter.StartStage) error {
+func (p *platformLocalDNSTransport) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 	return nil
 }
 
-func (p *platformLocalDNSTransport) Close() error {
-	return nil
+func (p *platformLocalDNSTransport) Reset() {}
+
+func (p *platformLocalDNSTransport) ExchangeAsync(ctx context.Context, msg *mDNS.Msg, callback func(*mDNS.Msg, error)) {
+	go func() { callback(p.Exchange(ctx, msg)) }()
 }
 
 func (p *platformLocalDNSTransport) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
-	if p.raw && rawQueryFunc != nil {
-		// Raw - Android 10 及以上才有
-
-		messageBytes, err := message.Pack()
+	if len(message.Question) != 1 {
+		return nil, dns.RcodeFormatError
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	question := message.Question[0]
+	response := &ExchangeContext{context: ctx, done: make(chan struct{})}
+	if p.raw {
+		data, err := message.Pack()
 		if err != nil {
 			return nil, err
 		}
-		msg, err := rawQueryFunc(p.iif.NetworkHandle(), messageBytes)
-		if err != nil {
+		if rawQueryFunc != nil {
+			answer, err := rawQueryFunc(p.iif.NetworkHandle(), data)
+			if err != nil {
+				return nil, err
+			}
+			response.RawSuccess(answer)
+		} else if err = p.iif.Exchange(response, data); err != nil {
 			return nil, err
 		}
-		responseMessage := new(mDNS.Msg)
-		err = responseMessage.Unpack(msg)
-		if err != nil {
-			return nil, err
-		}
-		return responseMessage, nil
 	} else {
-		// Lookup - Android 10 以下
-
-		question := message.Question[0]
 		var network string
 		switch question.Qtype {
 		case mDNS.TypeA:
@@ -85,39 +86,22 @@ func (p *platformLocalDNSTransport) Exchange(ctx context.Context, message *mDNS.
 		default:
 			return nil, E.New("only IP queries are supported by current version of Android")
 		}
-
-		done := make(chan struct{})
-		response := &ExchangeContext{
-			context: ctx,
-			done: sync.OnceFunc(func() {
-				close(done)
-			}),
-		}
-
-		var responseAddrs []netip.Addr
-		var group task.Group
-		group.Append0(func(ctx context.Context) error {
-			err := p.iif.Lookup(response, network, question.Name)
-			if err != nil {
-				return err
-			}
-			select {
-			case <-done:
-			case <-ctx.Done():
-				return context.Canceled
-			}
-			if response.error != nil {
-				return response.error
-			}
-			responseAddrs = response.addresses
-			return nil
-		})
-		err := group.Run(ctx)
-		if err != nil {
+		if err := p.iif.Lookup(response, network, question.Name); err != nil {
 			return nil, err
 		}
-		return dns.FixedResponse(message.Id, question, responseAddrs, constant.DefaultDNSTTL), nil
 	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-response.done:
+	}
+	if response.err != nil {
+		return nil, response.err
+	}
+	if response.message != nil {
+		return response.message, nil
+	}
+	return dns.FixedResponse(message.Id, question, response.addresses, constant.DefaultDNSTTL), nil
 }
 
 type Func interface {
@@ -126,41 +110,56 @@ type Func interface {
 
 type ExchangeContext struct {
 	context   context.Context
-	message   mDNS.Msg
+	once      sync.Once
+	done      chan struct{}
+	message   *mDNS.Msg
 	addresses []netip.Addr
-	error     error
-	done      func()
+	err       error
 }
 
 func (c *ExchangeContext) OnCancel(callback Func) {
 	go func() {
-		<-c.context.Done()
-		callback.Invoke()
+		select {
+		case <-c.context.Done():
+			_ = callback.Invoke()
+		case <-c.done:
+		}
 	}()
 }
 
+// Only the first result may complete an Android DNS request. A late callback
+// must not mutate the response while sing-box is consuming it.
 func (c *ExchangeContext) Success(result string) {
-	c.addresses = common.Map(common.Filter(strings.Split(result, "\n"), func(it string) bool {
-		return !common.IsEmpty(it)
-	}), func(it string) netip.Addr {
-		return M.ParseSocksaddrHostPort(it, 0).Unwrap().Addr
+	c.once.Do(func() {
+		defer close(c.done)
+		for _, value := range strings.Fields(result) {
+			if addr, err := netip.ParseAddr(value); err == nil {
+				c.addresses = append(c.addresses, addr.Unmap())
+			}
+		}
 	})
 }
 
 func (c *ExchangeContext) RawSuccess(result []byte) {
-	err := c.message.Unpack(result)
-	if err != nil {
-		c.error = E.Cause(err, "parse response")
-	}
-	c.done()
+	c.once.Do(func() {
+		defer close(c.done)
+		c.message = new(mDNS.Msg)
+		if err := c.message.Unpack(result); err != nil {
+			c.err = E.Cause(err, "parse response")
+		}
+	})
 }
 
 func (c *ExchangeContext) ErrorCode(code int32) {
-	c.error = dns.RcodeError(code)
-	c.done()
+	c.once.Do(func() {
+		c.err = dns.RcodeError(code)
+		close(c.done)
+	})
 }
 
 func (c *ExchangeContext) ErrnoCode(code int32) {
-	c.error = syscall.Errno(code)
-	c.done()
+	c.once.Do(func() {
+		c.err = syscall.Errno(code)
+		close(c.done)
+	})
 }
