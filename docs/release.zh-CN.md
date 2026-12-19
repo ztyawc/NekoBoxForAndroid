@@ -15,7 +15,7 @@
 
 1. 在工作目录并排准备上述四个目录。将 Android SDK 路径写入 `android/local.properties`，设置 `ANDROID_NDK_HOME` 指向指定 NDK。按照工作流的规则数据步骤下载、校验和压缩两份数据库。
 2. 在 `android/libcore/` 执行工作流列出的模块校验与 Go 测试。使用同级 gomobile 源码构建 `gomobile-matsuri` 和 `gobind-matsuri`，在 `android/` 运行 `buildScript/lib/core/build.sh` 生成 AAR。
-3. 在 `android/` 使用 Gradle Wrapper 执行 `:app:testOssReleaseUnitTest` 与 `:app:assembleOssRelease`，再执行 `python3 .github/scripts/check-database.py testOssReleaseUnitTest`。未签名 APK 位于 `app/build/outputs/apk/oss/release/`。独立构建者可以使用自己的密钥进行签名，分发独立版本时建议同时修改包名和更新地址。
+3. 在 `android/` 使用 Gradle Wrapper 执行 `-Pnb4a.devApk=true :app:testOssDebugUnitTest` 与 `:app:assembleOssRelease`，再执行 `python3 .github/scripts/check-database.py`。测试用例使用 Debug 变体，分发包使用独立的 Release 变体。未签名 APK 位于 `app/build/outputs/apk/oss/release/`。独立构建者可以使用自己的密钥进行签名，分发独立版本时建议同时修改包名和更新地址。
 4. 本仓库的维护者从 `release/1.5.0` 手动触发 **Release Build**，标签填 `v1.5.0`。每次正式发布均需使用新的版本号、版本代码和标签，更新发布说明并在 `nb4a-release` 环境允许对应分支。构建任务核对分支名、版本号和标签。签名任务独立运行，使用该环境的 `NB4A_RELEASE_KEYSTORE_B64` 和 `NB4A_RELEASE_STORE_PASS`。发布任务只接收验证通过的产物，已有标签会阻止发布。
 
 维护者的签名私钥、密码和真实节点配置不属于源码包。正式包名为 `moe.nb4a.ztyawc`。请通过发布页提供的 SHA-256 清单和证书指纹校验下载的二进制文件。

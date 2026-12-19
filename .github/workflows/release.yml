@@ -142,11 +142,13 @@ jobs:
           buildScript/lib/core/build.sh
           test -s app/libs/libcore.aar
 
-      - name: Run release JVM tests, check the database and build optimized APKs
+      - name: Run JVM and database checks, then build optimized OSS release APKs
         run: |
-          ./gradlew --no-daemon --stacktrace :app:testOssReleaseUnitTest :app:assembleOssRelease
+          # This project exposes the JVM suite on the debug variant.
+          ./gradlew --no-daemon --stacktrace --continue --max-workers=3 \
+            -Pnb4a.devApk=true :app:testOssDebugUnitTest :app:assembleOssRelease
           git diff --exit-code -- app/schemas
-          python3 .github/scripts/check-database.py testOssReleaseUnitTest
+          python3 .github/scripts/check-database.py
           mkdir -p dist
           shopt -s nullglob
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
