@@ -1,137 +1,301 @@
 name: Release Build
+
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release Tag"
+        description: Version tag matching nb4a.properties, e.g. v1.5.0
         required: true
-      publish:
-        description: "Publish: If want ignore"
-        required: false
-      play:
-        description: "Play: If want ignore"
-        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository_id }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag }}
+  BUILD_TOOLS: '37.0.0'
+
 jobs:
-  libcore:
-    name: Native Build (LibCore)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
-        id: cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Install Golang
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-go@v5
-        with:
-          go-version: ^1.25
-      - name: Native Build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: ./run lib core
   build:
-    name: Build OSS APK
-    runs-on: ubuntu-latest
-    needs:
-      - libcore
+    if: github.repository_id == '1501828427' && github.actor == github.repository_owner && github.ref_type == 'branch' && startsWith(github.ref_name, 'release/')
+    name: Test and build unsigned OSS release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
+    env:
+      PLATFORM: '37.0'
+      NDK_VERSION: '29.0.14206865'
+      GOTOOLCHAIN: local
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
-        uses: actions/cache@v4
+      - name: Check out Android sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: gradle-oss-${{ hashFiles('**/*.gradle.kts') }}
-      - name: Gradle Build
-        env:
-          BUILD_PLUGIN: none
+          ref: ${{ github.sha }}
+          path: android
+          persist-credentials: false
+
+      - name: Pin the tag to this release branch and Android version
+        id: version
         run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
-          ./gradlew app:assembleOssRelease
-          APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk')
-          APK=$(dirname $APK)
-          echo "APK=$APK" >> $GITHUB_ENV
-      - uses: actions/upload-artifact@v4
+          version=$(sed -n 's/^VERSION_NAME=//p' nb4a.properties)
+          code=$(sed -n 's/^VERSION_CODE=//p' nb4a.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
+          test "$TAG" = "v$version"
+          test "$GITHUB_REF_NAME" = "release/$version"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e release.keystore
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$((code * 5))" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the Matsuri gomobile toolchain
+        id: mobile
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: APKs
-          path: ${{ env.APK }}
-  publish:
-    name: Publish Release
-    if: github.event.inputs.publish != 'y'
-    runs-on: ubuntu-latest
+          repository: MatsuriDayo/gomobile
+          ref: 17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f
+          path: gomobile
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      - name: Prepare Android SDK and NDK
+        id: sdk
+        run: |
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-$PLATFORM/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" ||
+                ! -f "$ndk/source.properties" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platforms;android-$PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          fi
+          test -f "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          java -version
+          go version
+
+      - name: Prepare pinned routing databases
+        run: |
+          mkdir -p app/src/main/assets/sing-box
+          cd app/src/main/assets/sing-box
+          fetch_database() {
+            local name=$1 version=$2 digest=$3
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://github.com/SagerNet/sing-$name/releases/download/$version/$name.db" -o "$name.db"
+            echo "$digest  $name.db" | sha256sum --check
+            xz -9 "$name.db"
+            printf '%s' "$version" > "$name.version.txt"
+          }
+          fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
+          fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
+
+      - name: Check native transports and configuration migration on the hosted runner
+        run: |
+          buildScript/lib/core/get_source.sh
+          source buildScript/lib/core/get_source_env.sh
+          test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
+          test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          git -C ../sing-box apply --check --reverse "$PWD/buildScript/lib/core/sniff.patch"
+          export NB4A_RULE_ASSETS="$RUNNER_TEMP/nb4a-rules"
+          mkdir -p "$NB4A_RULE_ASSETS"
+          for db in geoip geosite; do
+            xz -dc "app/src/main/assets/sing-box/$db.db.xz" > "$NB4A_RULE_ASSETS/$db.db"
+          done
+          cd libcore
+          go mod tidy
+          go mod verify
+          go test -v -timeout 5m -tags=with_conntrack,with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api ./...
+
+      - name: Build libcore for Android on the hosted runner
+        run: |
+          GOPATH=$(go env GOPATH)
+          export GOPATH
+          # init fetches gobind@latest. bind uses our pinned gobind and this workspace.
+          mkdir -p "$GOPATH/bin" "$GOPATH/pkg/gomobile"
+          export PATH="$GOPATH/bin:$PATH"
+          (
+            cd ../gomobile
+            go build -o "$GOPATH/bin/gomobile-matsuri" ./cmd/gomobile
+            go build -o "$GOPATH/bin/gobind-matsuri" ./cmd/gobind
+          )
+          buildScript/lib/core/build.sh
+          test -s app/libs/libcore.aar
+
+      - name: Run release JVM tests, check the database and build optimized APKs
+        run: |
+          ./gradlew --no-daemon --stacktrace :app:testOssReleaseUnitTest :app:assembleOssRelease
+          git diff --exit-code -- app/schemas
+          python3 .github/scripts/check-database.py testOssReleaseUnitTest
+          mkdir -p dist
+          shopt -s nullglob
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            path=app/build/outputs/apk/oss/release
+            files=("$path"/*-"$abi".apk "$path"/*-"$abi"-*.apk)
+            test "${#files[@]}" -eq 1
+            cp "${files[0]}" "dist/NekoBox-$VERSION-$abi.apk"
+          done
+
+      - name: Include the source, exact native dependencies and build instructions
+        run: |
+          bash .github/scripts/package-sources.sh
+          cp docs/release-notes.zh-CN.md dist/notes.md
+
+      - name: Collect unsigned inputs for isolated signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ github.sha }}
+          path: android/dist/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  sign:
+    name: Sign and verify four release APKs
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nb4a-release
+    permissions: {}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      VERSION_CODE: ${{ needs.build.outputs.code }}
+      CERTIFICATE_SHA256: '86c88628693e3f9d3f80e17eebb9e21d11a92e8784b97297b63c849ad50f3463'
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Donwload Artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: APKs
-          path: artifacts
-      - name: Release
+          name: unsigned-${{ github.sha }}
+          path: inputs
+
+      - name: Prepare signing tools without checking out or executing the application code
         run: |
-          wget -O ghr.tar.gz https://github.com/tcnksm/ghr/releases/download/v0.13.0/ghr_v0.13.0_linux_amd64.tar.gz
-          tar -xvf ghr.tar.gz
-          mv ghr*linux_amd64/ghr .
-          mkdir apks
-          find artifacts -name "*.apk" -exec cp {} apks \;
-          ./ghr -delete -t "${{ github.token }}" -n "${{ github.event.inputs.tag }}" "${{ github.event.inputs.tag }}" apks
-  play:
-    name: Build Play Bundle
-    if: github.event.inputs.play != 'y'
-    runs-on: ubuntu-latest
-    needs:
-      - libcore
+          if [[ ! -x "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS"
+          fi
+          mkdir signed
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            apk="inputs/NekoBox-$VERSION-$abi.apk"
+            test -s "$apk" && test ! -L "$apk" || exit 1
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -P 16 -f 4 "$apk" "signed/${apk##*/}"
+          done
+
+      - name: Sign with the dedicated release certificate
+        env:
+          KEY_DATA: ${{ secrets.NB4A_RELEASE_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.NB4A_RELEASE_STORE_PASS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/release.XXXXXXXX")
+          trap 'unlink "$key"' EXIT
+          printf '%s' "$KEY_DATA" | base64 --decode > "$key"
+          unset KEY_DATA
+          for apk in signed/*.apk; do
+            "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign \
+              --ks "$key" --ks-type PKCS12 --ks-key-alias nb4a-release \
+              --ks-pass env:STORE_PASS --v4-signing-enabled false "$apk"
+          done
+
+      - name: Verify identity, signatures, release flags, assets and 16 KB alignment
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            apk="signed/NekoBox-$VERSION-$abi.apk"
+            "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
+            grep -F "certificate SHA-256 digest: $CERTIFICATE_SHA256" "$RUNNER_TEMP/certs"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+            grep -F "package: name='moe.nb4a.ztyawc' versionCode='$VERSION_CODE' versionName='$VERSION'" "$RUNNER_TEMP/badging"
+            grep -F "application-label:'NekoBox (ztyawc)'" "$RUNNER_TEMP/badging"
+            grep -F "sdkVersion:'21'" "$RUNNER_TEMP/badging"
+            grep -F "targetSdkVersion:'37'" "$RUNNER_TEMP/badging"
+            grep -F "android.permission.ACCESS_LOCAL_NETWORK" "$RUNNER_TEMP/badging"
+            if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+            unzip -tq "$apk" "lib/$abi/libgojni.so" assets/sing-box/{geoip,geosite}.db.xz assets/COPYING
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            if [[ "$abi" == *64* ]]; then
+              unzip -q "$apk" "lib/$abi/*.so" -d "$RUNNER_TEMP/native"
+              for so in "$RUNNER_TEMP/native/lib/$abi/"*.so; do
+                echo "Checking 16 KB alignment for $so"
+                mapfile -t alignments < <(readelf -lW "$so" | awk '$1 == "LOAD" {print $NF}')
+                (( ${#alignments[@]} > 0 ))
+                for alignment in "${alignments[@]}"; do (( alignment >= 16384 )); done
+              done
+            fi
+          done
+          cp "inputs/NekoBox-$VERSION-source.tar.gz" signed/
+          cd signed
+          sha256sum *.apk *.tar.gz > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          {
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp ../inputs/notes.md .
+
+      - name: Upload signed release and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: NekoBox-${{ needs.build.outputs.version }}-signed
+          path: signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Publish the verified files to GitHub Releases
+    needs: [build, sign]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Golang Status
-        run: find buildScript libcore/*.sh | xargs cat | sha1sum > golang_status
-      - name: Libcore Status
-        run: git ls-files libcore | xargs cat | sha1sum > libcore_status
-      - name: LibCore Cache
-        uses: actions/cache@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            app/libs/libcore.aar
-          key: ${{ hashFiles('.github/workflows/*', 'golang_status', 'libcore_status') }}
-      - name: Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: gradle-play-${{ hashFiles('**/*.gradle.kts') }}
-      - name: Checkout Library
+          name: NekoBox-${{ needs.build.outputs.version }}-signed
+          path: dist
+
+      - name: Create a new release at the exact source commit
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git submodule update --init 'app/*'
-      - name: Gradle Build
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
-          ./gradlew bundlePlayRelease
-      - uses: actions/upload-artifact@v3
-        with:
-          name: AAB
-          path: app/build/outputs/bundle/playRelease/app-play-release.aab
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS
+          test "$TAG" = "v$VERSION"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)' <<< "$refs"
+          printf '\n[GitHub Actions](%s/%s/actions/runs/%s) · [源码提交](%s/%s/commit/%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "NekoBox for Android $VERSION" --notes-file notes.md --latest \
+            "NekoBox-$VERSION-"{arm64-v8a,armeabi-v7a,x86,x86_64}.apk \
+            "NekoBox-$VERSION-source.tar.gz" SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"

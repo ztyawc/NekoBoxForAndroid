@@ -2,6 +2,7 @@
 import json
 import re
 import sqlite3
+import sys
 import tempfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -101,7 +102,7 @@ with tempfile.TemporaryDirectory() as folder:
     db.close()
 print("Room v6 to v7 schema, cascade and two-file SQLite rollback passed")
 
-reports = Path("app/build/test-results/testOssDebugUnitTest")
+reports = Path("app/build/test-results") / (sys.argv[1] if len(sys.argv) > 1 else "testOssDebugUnitTest")
 suites = [ElementTree.parse(path).getroot() for path in reports.glob("TEST-*.xml")]
 total = sum(int(suite.attrib["tests"]) for suite in suites)
 assert total > 0 and all(int(s.attrib[k]) == 0 for s in suites for k in ("failures", "errors"))

@@ -18,3 +18,9 @@ jniLibs/
 
 # submodules
 /external
+
+# Keep local release signing material out of the source tree.
+*.keystore
+*.jks
+*.p12
+*.pass

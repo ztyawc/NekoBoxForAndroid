@@ -1,3 +1,4 @@
 <resources>
     <string name="dev_app_name" translatable="false">NekoBox Dev</string>
+    <string name="shortcut_package" translatable="false">moe.nb4a.dev</string>
 </resources>

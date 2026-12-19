@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    if: github.actor == github.repository_owner
     name: Build and verify OSS debug
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -51,7 +52,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         with:
-          go-version: '1.25.14'
+          go-version: ${{ inputs.baseline && '1.25.14' || '1.26.12' }}
           cache: false
 
       - name: Prepare Android SDK and NDK
@@ -88,6 +89,24 @@ jobs:
           fetch_database geoip 20261212 093703c41bc539eefa0d6f70c20219166739608001716cc3ce746396e2ac63ed
           fetch_database geosite 20261217204955 a93a1c3b09c744e0855b769c0ba9e560e5f759019462a6194167149086ebe82d
 
+      - name: Check native transports and configuration migration on the hosted runner
+        if: ${{ !inputs.baseline }}
+        run: |
+          buildScript/lib/core/get_source.sh
+          source buildScript/lib/core/get_source_env.sh
+          test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
+          test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          git -C ../sing-box apply --check --reverse "$PWD/buildScript/lib/core/sniff.patch"
+          export NB4A_RULE_ASSETS="$RUNNER_TEMP/nb4a-rules"
+          mkdir -p "$NB4A_RULE_ASSETS"
+          for db in geoip geosite; do
+            xz -dc "app/src/main/assets/sing-box/$db.db.xz" > "$NB4A_RULE_ASSETS/$db.db"
+          done
+          cd libcore
+          go mod tidy
+          go mod verify
+          go test -timeout 5m -tags=with_conntrack,with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api ./...
+
       - name: Restore libcore for this native toolchain
         id: native
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -98,10 +117,12 @@ jobs:
       - name: Build libcore from the project's pinned sources
         if: steps.native.outputs.cache-hit != 'true'
         run: |
-          buildScript/lib/core/get_source.sh
-          source buildScript/lib/core/get_source_env.sh
-          test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
-          test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          if [[ "$PLATFORM" == '35' ]]; then
+            buildScript/lib/core/get_source.sh
+            source buildScript/lib/core/get_source_env.sh
+            test "$(git -C ../sing-box rev-parse HEAD)" = "$COMMIT_SING_BOX"
+            test "$(git -C ../libneko rev-parse HEAD)" = "$COMMIT_LIBNEKO"
+          fi
           GOPATH=$(go env GOPATH)
           export GOPATH
           # init fetches gobind@latest. bind uses our pinned gobind and this workspace.

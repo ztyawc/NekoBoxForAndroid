@@ -1,7 +1,11 @@
-# NekoBox for Android
+# NekoBox for Android · ztyawc
+
+本仓库是 [NekoBox for Android](https://github.com/MatsuriDayo/NekoBoxForAndroid) 的独立社区分支。正式版与上游、Dev 版分开安装。首次切换请先导出备份。
+
+[最新正式版](https://github.com/ztyawc/NekoBoxForAndroid/releases/latest) · [节点使用说明](docs/custom-nodes.zh-CN.md) · [源码与构建](docs/release.zh-CN.md)
 
 [![API](https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=21)
-[![Releases](https://img.shields.io/github/v/release/MatsuriDayo/NekoBoxForAndroid)](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)
+[![Releases](https://img.shields.io/github/v/release/ztyawc/NekoBoxForAndroid)](https://github.com/ztyawc/NekoBoxForAndroid/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-orange.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 sing-box / universal proxy toolchain for Android.
@@ -10,25 +14,29 @@ sing-box / universal proxy toolchain for Android.
 
 ## 下载 / Downloads
 
-[![GitHub All Releases](https://img.shields.io/github/downloads/Matsuridayo/NekoBoxForAndroid/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+[![GitHub All Releases](https://img.shields.io/github/downloads/ztyawc/NekoBoxForAndroid/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/ztyawc/NekoBoxForAndroid/releases)
 
-[GitHub Releases 下载](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+[GitHub Releases 下载](https://github.com/ztyawc/NekoBoxForAndroid/releases)
 
 **Google Play 版本自 2024 年 5 月起已被第三方控制，为非开源版本，请不要下载。**
 
 **The Google Play version has been controlled by a third party since May 2024 and is a non-open
 source version. Please do not download it.**
 
-## 更新日志 & Telegram 发布频道 / Changelog & Telegram Channel
+## 上游频道 / Upstream channel
 
 https://t.me/Matsuridayo
 
-## 项目主页 & 文档 / Homepage & Documents
+## 上游文档 / Upstream documentation
 
 https://matsuridayo.github.io
 
 ## 支持的代理协议 / Supported Proxy Protocols
 
+* QyProxy (Primary / CN2 / CN2 Download)
+* CMCC (0x80 / 0x82)
+* UU SNI
+* VK S6
 * SOCKS (4/4a/5)
 * HTTP(S)
 * SSH
@@ -62,7 +70,7 @@ supports.
 
 Only resolving outbound, i.e. nodes, is supported. Information such as diversion rules are ignored.
 
-## 捐助 / Donate
+## 捐助上游 / Support the upstream project
 
 <details>
 

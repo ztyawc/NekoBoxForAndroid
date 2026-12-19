@@ -48,6 +48,7 @@ fun Project.setupCommon() {
         }
         buildTypes {
             getByName("release") {
+                applicationIdSuffix = ".ztyawc"
                 isMinifyEnabled = System.getenv("nkmr_minify") != "0"
                 isShrinkResources = isMinifyEnabled
             }
